@@ -414,9 +414,17 @@ export const ADMIN_BUTTONS = {
   EXIT: "🚪 Chiqish",
 
   // ── Auditoriya ──────────────────────────────────────────────────
+  //
+  // ⚠️ KANAL GURUHDAN AJRATILGAN: kanalda e'lon yuzlab
+  // obunachiga bir xabar bilan yetadi va uni o'chirib bo'lmaydi.
+  // Bitta tugmada bo'lsa, xodim "guruhlarga yubordim" deb o'ylab,
+  // rasmiy kanallarga ham tarqatgan bo'lardi.
   TO_CITIZENS: "👥 Bot foydalanuvchilariga",
+  TO_ACTIVE: "⚡️ Faol foydalanuvchilarga",
   TO_GROUPS: "💬 MFY guruhlariga",
-  TO_BOTH: "📣 Ikkalasiga",
+  TO_CHANNELS: "📡 MFY kanallariga",
+  TO_BOTH: "📣 Fuqaro + guruh",
+  TO_ALL: "🌍 Hammaga",
 
   // ── Hudud ───────────────────────────────────────────────────────
   ALL_PROVINCE: "🌐 Butun viloyat",
@@ -430,8 +438,21 @@ export const ADMIN_BUTTONS = {
   MODE_FORWARD: "↪️ Uzatish (manba ko'rinadi)",
   MODE_COPY: "📄 Asl holatda (manbasiz)",
 
+  // ── Sozlamalar ────────────────────────────────────────────────────────────
+  //
+  // ⚠️ TUGMA HOLATNI KO'RSATADI: "ovozsiz" deb yozilsa, xodim
+  // uni bosish kerakmi yoki allaqachon yoqilganmi deb ikkilanardi.
+  OPT_SILENT_ON: "🔕 Ovozsiz: yoqilgan",
+  OPT_SILENT_OFF: "🔔 Ovozsiz: o'chiq",
+  OPT_PIN_ON: "📌 Qadash: yoqilgan",
+  OPT_PIN_OFF: "📌 Qadash: o'chiq",
+  OPT_DONE: "➡️ Davom etish",
+
   CONFIRM: "✅ Yuborish",
   BACK: "⬅️ Ortga",
+
+  /** ⚠️ Oxirgi tarqatmani to'xtatish — ro'yxat ostida. */
+  STOP_LAST: "🛑 Oxirgisini to'xtatish",
 } as const;
 
 export const ADMIN_BUTTON_VALUES: ReadonlySet<string> = new Set(
@@ -459,10 +480,27 @@ export const ADMIN_TEXTS = {
   PICK_AUDIENCE: [
     "<b>Kimga yuboriladi?</b>",
     "",
-    "👥 <b>Bot foydalanuvchilariga</b> — shaxsiy chatga, har kimga alohida.",
-    "💬 <b>MFY guruhlariga</b> — guruh yozishmasiga, hamma ko'radi.",
+    "👥 <b>Bot foydalanuvchilari</b> — shaxsiy chatga, har kimga alohida.",
+    "⚡️ <b>Faol</b> — oxirgi 30 kunda botni ishlatganlar.",
+    "💬 <b>MFY guruhlari</b> — guruh yozishmasiga, hamma ko'radi.",
+    "📡 <b>MFY kanallari</b> — obunachilarga e'lon bo'lib chiqadi.",
     "",
     "<i>Guruhga yuborilgan xabarni o'chirib bo'lmaydi.</i>",
+  ].join("\n"),
+
+  /**
+   * ⚠️ SOZLAMALAR ALOHIDA QADAM: ularni tasdiqlash matniga
+   * qo'shib yuborish mumkin edi, lekin o'shanda ularni
+   * O'ZGARTIRISH yo'li bo'lmasdi — xodim butun oqimni boshidan
+   * boshlashi kerak bo'lardi.
+   */
+  PICK_OPTIONS: [
+    "<b>Qo'shimcha sozlamalar</b>",
+    "",
+    "🔕 <b>Ovozsiz</b> — bildirishnoma kelmaydi (tungi xabar uchun).",
+    "📌 <b>Qadash</b> — xabar guruh va kanal tepasiga mahkamlanadi.",
+    "",
+    "<i>Kerak bo'lmasa — «➡️ Davom etish».</i>",
   ].join("\n"),
 
   PICK_DISTRICT: "<b>Qaysi tuman?</b>",
@@ -495,6 +533,9 @@ export const ADMIN_TEXTS = {
     mode: string;
     citizens: number;
     groups: number;
+    channels: number;
+    silent: boolean;
+    pinMessage: boolean;
     preview: string | null;
   }) =>
     [
@@ -506,6 +547,17 @@ export const ADMIN_TEXTS = {
       "",
       `👥 Fuqaro: <b>${data.citizens}</b>`,
       `💬 Guruh: <b>${data.groups}</b>`,
+      // ⚠️ KANAL ALOHIDA QATOR: guruh soniga qo'shilsa, xodim
+      // kanallarga ham ketayotganini bilmasdi.
+      ...(data.channels > 0 ? [`📡 Kanal: <b>${data.channels}</b>`] : []),
+      ...(data.silent || data.pinMessage
+        ? [
+            "",
+            [data.silent ? "🔕 ovozsiz" : null, data.pinMessage ? "📌 qadaladi" : null]
+              .filter(Boolean)
+              .join(" · "),
+          ]
+        : []),
       ...(data.preview
         ? ["", "<b>Matn:</b>", `<i>${escapeHtml(truncate(data.preview, 400))}</i>`]
         : []),
@@ -535,6 +587,26 @@ export const ADMIN_TEXTS = {
 
   HISTORY_EMPTY: "Hali tarqatma yuborilmagan.",
 
+  NOTHING_TO_STOP: [
+    "To'xtatadigan tarqatma yo'q.",
+    "",
+    "<i>Hammasi allaqachon tugagan.</i>",
+  ].join("\n"),
+
+  /**
+   * ⚠️ YUBORILGANLAR SONI AYTILADI: "to'xtatildi" degan
+   * so'z xabar HECH KIMGA yetmagandek taassurot qoldirardi —
+   * holbuki yuborilganini qaytarib bo'lmaydi.
+   */
+  STOPPED: (sent: number) =>
+    [
+      "🛑 <b>Tarqatma to'xtatilmoqda.</b>",
+      "",
+      `Allaqachon yuborilgan: <b>${sent}</b> ta xabar — ularni qaytarib bo'lmaydi.`,
+      "",
+      "<i>Qolganlariga yuborilmaydi.</i>",
+    ].join("\n"),
+
   HISTORY: (
     items: {
       at: string;
@@ -543,6 +615,7 @@ export const ADMIN_TEXTS = {
       status: string;
       sent: number;
       failed: number;
+      blocked: number;
       total: number;
       preview: string | null;
     }[],
@@ -552,9 +625,12 @@ export const ADMIN_TEXTS = {
       "",
       ...items.flatMap((item) => [
         `${item.at} · <b>${escapeHtml(item.audience)}</b> · ${escapeHtml(item.area)}`,
-        `${escapeHtml(item.status)} — ${item.sent}/${item.total} yuborildi${
+        // ⚠️ BLOKLAGANLAR ALOHIDA: ular "xato" emas va bitta
+        // songa qo'shilsa, xodim har tarqatmadan keyin qo'rqinchli
+        // raqamni ko'rib, sababini izlab yurardi.
+        `${escapeHtml(item.status)} — ${item.sent}/${item.total} yetdi${
           item.failed > 0 ? `, ${item.failed} xato` : ""
-        }`,
+        }${item.blocked > 0 ? `, ${item.blocked} bloklagan` : ""}`,
         ...(item.preview ? [`<i>${escapeHtml(truncate(item.preview, 120))}</i>`] : []),
         "",
       ]),
@@ -569,8 +645,12 @@ export const ADMIN_TEXTS = {
 /** Auditoriya nomlari — panel va botda AYNI atama ishlatiladi. */
 export const AUDIENCE_LABELS: Record<string, string> = {
   citizens: "Bot foydalanuvchilari",
+  citizens_active: "Faol foydalanuvchilar",
   groups: "MFY guruhlari",
+  channels: "MFY kanallari",
+  chats: "Tanlangan chatlar",
   both: "Fuqarolar va guruhlar",
+  all: "Hammaga",
 };
 
 export const MODE_LABELS: Record<string, string> = {
@@ -580,6 +660,9 @@ export const MODE_LABELS: Record<string, string> = {
 };
 
 export const BROADCAST_STATUS_LABELS: Record<string, string> = {
+  scheduled: "🗓 Rejalashtirilgan",
+  cancelled: "🛑 To'xtatilgan",
+  draft: "✏️ Qoralama",
   pending: "⏳ Navbatda",
   sending: "📨 Yuborilmoqda",
   done: "✅ Tugadi",

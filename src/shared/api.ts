@@ -462,18 +462,39 @@ export const adminTerritory = (telegramId: string) =>
     body: { telegramId },
   });
 
-export type BroadcastAudience = "citizens" | "groups" | "both";
+/**
+ * ⚠️ PANEL BILAN AYNI RO'YXAT (`admin/.../types.ts`): botda import
+ * yo'q (ikki mustaqil repo), shuning uchun bu KO'ZGU. Biriga
+ * qiymat qo'shilib, ikkinchisiga unutilsa, botdan yuborilgan
+ * tarqatma serverda rad etilardi — xato esa "noma'lum qiymat"
+ * bo'lib ko'rinardi.
+ */
+export type BroadcastAudience =
+  | "citizens"
+  | "citizens_active"
+  | "groups"
+  | "channels"
+  | "chats"
+  | "both"
+  | "all";
+
 export type BroadcastMode = "text" | "forward" | "copy";
 
 export interface AudienceSize {
   citizens: number;
   groups: number;
+  channels: number;
   total: number;
 }
 
 export const adminPreview = (
   telegramId: string,
-  target: { audience: BroadcastAudience; districtId?: string; mahallaId?: string },
+  target: {
+    audience: BroadcastAudience;
+    districtId?: string;
+    mahallaId?: string;
+    activeDays?: number;
+  },
 ) =>
   request<AudienceSize>("/bot/admin/broadcasts/preview", {
     method: "POST",
@@ -493,6 +514,12 @@ export interface BroadcastPayload {
   sourceMessageId?: string;
   districtId?: string;
   mahallaId?: string;
+  /** `citizens_active` uchun — necha kun ichida faol bo'lganlar. */
+  activeDays?: number;
+  /** ⚠️ Tungi tarqatma uchun — bildirishnomasiz. */
+  silent?: boolean;
+  /** ⚠️ Faqat guruh va kanalda ishlaydi. */
+  pinMessage?: boolean;
 }
 
 export const adminBroadcast = (telegramId: string, payload: BroadcastPayload) =>
@@ -503,6 +530,7 @@ export const adminBroadcast = (telegramId: string, payload: BroadcastPayload) =>
 
 export interface BroadcastItem {
   id: string;
+  title: string | null;
   audience: BroadcastAudience;
   mode: BroadcastMode;
   text: string | null;
@@ -510,11 +538,26 @@ export interface BroadcastItem {
   total: number;
   sent: number;
   failed: number;
+  /** ⚠️ `failed` dan alohida: bloklagan odam — nosozlik emas. */
+  blocked: number;
   via: string;
   createdAt: string;
+  scheduledAt: string | null;
   district: { id: string; name: string } | null;
   mahalla: { id: string; name: string } | null;
 }
+
+/**
+ * TARQATMANI TO'XTATADI.
+ *
+ * ⚠️ YUBORILGANLARNI QAYTARIB BO'LMAYDI: to'xtatish faqat
+ * QOLGANLARINI to'xtatadi va bot buni ochiq aytadi.
+ */
+export const adminBroadcastCancel = (telegramId: string, broadcastId: string) =>
+  request<{ id: string; stopping: boolean }>("/bot/admin/broadcasts/cancel", {
+    method: "POST",
+    body: { telegramId, broadcastId },
+  });
 
 export const adminBroadcastList = (telegramId: string, limit = 5) =>
   request<{ items: BroadcastItem[]; total: number }>("/bot/admin/broadcasts/list", {

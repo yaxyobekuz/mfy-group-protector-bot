@@ -180,16 +180,66 @@ export const adminMenu = (): Keyboard =>
  * ⚠️ "IKKALASIGA" ALOHIDA QATORDA: u eng keng qamrovli tanlov va
  * qo'shni tugma bilan yonma-yon turganda tasodifan bosilardi.
  */
+/**
+ * AUDITORIYA TANLOVI.
+ *
+ * ⚠️ HAR TUGMA O'Z QATORIDA: ikki ustunli joylashuvda
+ * "MFY guruhlariga" va "MFY kanallariga" yonma-yon tushib, xodim
+ * shoshilinchda adashardi — kanalga yuborilgan e'lonni esa
+ * o'chirib bo'lmaydi.
+ *
+ * ⚠️ "HAMMAGA" ENG PASTDA: u eng kuchli amal va ro'yxat
+ * boshida tursa, tasodifan bosilishi osonroq bo'lardi.
+ */
 export const audienceKeyboard = (): Keyboard =>
   new Keyboard()
     .text(ADMIN_BUTTONS.TO_CITIZENS)
     .row()
+    .text(ADMIN_BUTTONS.TO_ACTIVE)
+    .row()
     .text(ADMIN_BUTTONS.TO_GROUPS)
+    .row()
+    .text(ADMIN_BUTTONS.TO_CHANNELS)
     .row()
     .text(ADMIN_BUTTONS.TO_BOTH)
     .row()
+    .text(ADMIN_BUTTONS.TO_ALL)
+    .row()
     .text(ADMIN_BUTTONS.EXIT)
     .resized();
+
+/**
+ * SOZLAMALAR — YOQIB/O'CHIRILADIGAN TUGMALAR.
+ *
+ * ⚠️ TUGMA HOLATNI O'ZIDA KO'RSATADI: Telegram'da
+ * "belgilangan" tugma tushunchasi yo'q va holat matnda
+ * bo'lmasa, xodim nimani yoqqanini eslab qolishi kerak bo'lardi.
+ *
+ * ⚠️ QADASH FAQAT CHAT AUDITORIYASIDA KO'RSATILADI:
+ * shaxsiy chatda Telegram uni rad etadi va hisobotda yolg'on
+ * "xato" paydo bo'lardi.
+ */
+export const adminOptionsKeyboard = (state: {
+  silent: boolean;
+  pinMessage: boolean;
+  canPin: boolean;
+}): Keyboard => {
+  const keyboard = new Keyboard()
+    .text(state.silent ? ADMIN_BUTTONS.OPT_SILENT_ON : ADMIN_BUTTONS.OPT_SILENT_OFF)
+    .row();
+
+  if (state.canPin) {
+    keyboard
+      .text(state.pinMessage ? ADMIN_BUTTONS.OPT_PIN_ON : ADMIN_BUTTONS.OPT_PIN_OFF)
+      .row();
+  }
+
+  return keyboard
+    .text(ADMIN_BUTTONS.OPT_DONE)
+    .row()
+    .text(ADMIN_BUTTONS.BACK)
+    .resized();
+};
 
 /**
  * Hudud ro'yxati — birinchi tugma "hammasi".

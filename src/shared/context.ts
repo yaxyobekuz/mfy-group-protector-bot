@@ -113,9 +113,30 @@ export interface ProfileDraft {
  * keyin ham oqim davom etardi.
  */
 export interface AdminDraft {
-  step: "audience" | "district" | "mahalla" | "content" | "mode" | "confirm";
+  step:
+    | "audience"
+    | "district"
+    | "mahalla"
+    | "content"
+    | "mode"
+    | "options"
+    | "confirm";
 
-  audience?: "citizens" | "groups" | "both";
+  /**
+   * ⚠️ SERVER ENUMI BILAN KO'ZGU (`shared/api.ts`):
+   * qiymat qo'shilib bu yerga yozilmasa, bot uni saqlay olmasdi
+   * va tanlov JIMGINA yo'qolardi.
+   */
+  audience?:
+    | "citizens"
+    | "citizens_active"
+    | "groups"
+    | "channels"
+    /** ⚠️ Botda tanlanmaydi, lekin tur serverniki bilan AYNI
+     * bo'lishi shart — aks holda qiymat tushib qolardi. */
+    | "chats"
+    | "both"
+    | "all";
 
   districtId?: string;
   districtName?: string;
@@ -138,6 +159,14 @@ export interface AdminDraft {
   /** Tasdiq ekranida ko'rsatilgan sonlar — qayta so'ramaslik uchun. */
   citizens?: number;
   groups?: number;
+  /** ⚠️ Kanal alohida: guruh soniga qo'shilsa, xodim
+   * kanallarga ham ketayotganini bilmasdi. */
+  channels?: number;
+
+  /** ⚠️ Tungi tarqatma uchun — bildirishnomasiz. */
+  silent?: boolean;
+  /** ⚠️ Faqat guruh va kanalda ishlaydi. */
+  pinMessage?: boolean;
 
   startedAt: number;
 }

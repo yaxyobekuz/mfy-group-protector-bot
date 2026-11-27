@@ -38,6 +38,7 @@ import type { Composer } from "grammy";
 
 import {
   adminBroadcast,
+  adminBroadcastCancel,
   adminBroadcastList,
   adminMe,
   adminPreview,
@@ -52,6 +53,7 @@ import {
   adminContentKeyboard,
   adminMenu,
   adminModeKeyboard,
+  adminOptionsKeyboard,
   audienceKeyboard,
   mainMenu,
 } from "../../shared/keyboards";
@@ -164,6 +166,11 @@ export const registerAdmin = (bot: Composer<BotContext>): void => {
       return;
     }
 
+    if (text === ADMIN_BUTTONS.STOP_LAST) {
+      await stopLast(ctx);
+      return;
+    }
+
     switch (draft.step) {
       case "audience":
         return handleAudience(ctx, draft, text);
@@ -175,6 +182,8 @@ export const registerAdmin = (bot: Composer<BotContext>): void => {
         return handleContent(ctx, draft, text);
       case "mode":
         return handleMode(ctx, draft, text);
+      case "options":
+        return handleOptions(ctx, draft, text);
       case "confirm":
         return handleConfirm(ctx, draft, text);
       default:
@@ -192,14 +201,22 @@ async function handleAudience(
   draft: AdminDraft,
   text: string,
 ): Promise<void> {
-  const audience: BroadcastAudience | null =
-    text === ADMIN_BUTTONS.TO_CITIZENS
-      ? "citizens"
-      : text === ADMIN_BUTTONS.TO_GROUPS
-        ? "groups"
-        : text === ADMIN_BUTTONS.TO_BOTH
-          ? "both"
-          : null;
+  /**
+   * ⚠️ LUG'AT, ZANJIRLI SHART EMAS: auditoriya qiymatlari
+   * ko'paydi (6 ta) va ichma-ich shartlar o'qilmaydigan bo'lib
+   * ketardi — yangi qiymat qo'shilganda esa oxirgi `null` ni
+   * bosib o'tish oson.
+   */
+  const CHOICES: Record<string, BroadcastAudience> = {
+    [ADMIN_BUTTONS.TO_CITIZENS]: "citizens",
+    [ADMIN_BUTTONS.TO_ACTIVE]: "citizens_active",
+    [ADMIN_BUTTONS.TO_GROUPS]: "groups",
+    [ADMIN_BUTTONS.TO_CHANNELS]: "channels",
+    [ADMIN_BUTTONS.TO_BOTH]: "both",
+    [ADMIN_BUTTONS.TO_ALL]: "all",
+  };
+
+  const audience: BroadcastAudience | null = CHOICES[text] ?? null;
 
   if (!audience) {
     await ctx.reply(ADMIN_TEXTS.PICK_AUDIENCE, {
@@ -421,7 +438,7 @@ async function handleContent(
     delete draft.fromChatId;
     delete draft.sourceMessageId;
 
-    await showConfirm(ctx, draft);
+    await askOptions(ctx, draft);
     return;
   }
 
@@ -462,7 +479,63 @@ async function handleMode(
   }
 
   draft.mode = mode;
-  await showConfirm(ctx, draft);
+  await askOptions(ctx, draft);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  5-QADAM: SOZLAMALAR
+// ════════════════════════════════════════════════════════════════
+
+/**
+ * ⚠️ QADASH FAQAT CHAT AUDITORIYASIDA: shaxsiy chatda
+ * Telegram uni rad etadi va hisobotda yolg'on "xato" paydo
+ * bo'lardi. Tugma ham ko'rsatilmaydi — bosib bo'lmaydigan
+ * tugma "nega ishlamadi" degan savol tug'dirardi.
+ */
+const canPin = (draft: AdminDraft): boolean =>
+  draft.audience !== "citizens" && draft.audience !== "citizens_active";
+
+async function askOptions(ctx: BotContext, draft: AdminDraft): Promise<void> {
+  draft.step = "options";
+
+  await ctx.reply(ADMIN_TEXTS.PICK_OPTIONS, {
+    parse_mode: "HTML",
+    reply_markup: adminOptionsKeyboard({
+      silent: draft.silent ?? false,
+      pinMessage: draft.pinMessage ?? false,
+      canPin: canPin(draft),
+    }),
+  });
+}
+
+/**
+ * ⚠️ TUGMA BOSILGANDA KLAVIATURA QAYTA CHIZILADI: holat
+ * tugmaning O'ZIDA yozilgan ("Ovozsiz: yoqilgan") va u
+ * yangilanmasa, xodim nima yoqilganini bilmasdi.
+ */
+async function handleOptions(
+  ctx: BotContext,
+  draft: AdminDraft,
+  text: string,
+): Promise<void> {
+  if (text === ADMIN_BUTTONS.OPT_DONE) {
+    await showConfirm(ctx, draft);
+    return;
+  }
+
+  if (
+    text === ADMIN_BUTTONS.OPT_SILENT_ON ||
+    text === ADMIN_BUTTONS.OPT_SILENT_OFF
+  ) {
+    draft.silent = !(draft.silent ?? false);
+  } else if (
+    text === ADMIN_BUTTONS.OPT_PIN_ON ||
+    text === ADMIN_BUTTONS.OPT_PIN_OFF
+  ) {
+    draft.pinMessage = !(draft.pinMessage ?? false);
+  }
+
+  await askOptions(ctx, draft);
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -480,6 +553,12 @@ async function showConfirm(ctx: BotContext, draft: AdminDraft): Promise<void> {
     audience: draft.audience!,
     districtId: draft.districtId,
     mahallaId: draft.mahallaId,
+    /*
+     * ⚠️ 30 KUN — PANELDAGI STANDART BILAN AYNI: botda
+     * sonni so'rash yana bitta qadam bo'lardi va u oqimni
+     * uzaytirardi. O'zgartirish kerak bo'lsa — panelda.
+     */
+    activeDays: draft.audience === "citizens_active" ? 30 : undefined,
   });
 
   if (!size.ok) {
@@ -489,6 +568,7 @@ async function showConfirm(ctx: BotContext, draft: AdminDraft): Promise<void> {
 
   draft.citizens = size.data!.citizens;
   draft.groups = size.data!.groups;
+  draft.channels = size.data!.channels;
 
   // ⚠️ BO'SH AUDITORIYAGA YUBORISHGA RUXSAT BERILMAYDI: natija "0
   // yuborildi" bo'lardi va xodim buni xato deb o'ylardi.
@@ -511,6 +591,9 @@ async function showConfirm(ctx: BotContext, draft: AdminDraft): Promise<void> {
       mode: MODE_LABELS[draft.mode!] ?? draft.mode!,
       citizens: size.data!.citizens,
       groups: size.data!.groups,
+      channels: size.data!.channels,
+      silent: draft.silent ?? false,
+      pinMessage: draft.pinMessage ?? false,
       preview: draft.message ?? null,
     }),
     { parse_mode: "HTML", reply_markup: adminConfirmKeyboard() },
@@ -535,6 +618,9 @@ async function handleConfirm(
     sourceMessageId: draft.sourceMessageId,
     districtId: draft.districtId,
     mahallaId: draft.mahallaId,
+    activeDays: draft.audience === "citizens_active" ? 30 : undefined,
+    silent: draft.silent ?? false,
+    pinMessage: draft.pinMessage ?? false,
   });
 
   if (!result.ok) {
@@ -549,7 +635,7 @@ async function handleConfirm(
     return;
   }
 
-  const total = (draft.citizens ?? 0) + (draft.groups ?? 0);
+  const total = (draft.citizens ?? 0) + (draft.groups ?? 0) + (draft.channels ?? 0);
 
   ctx.session.admin = { step: "audience", startedAt: Date.now() };
 
@@ -587,12 +673,72 @@ async function showHistory(ctx: BotContext): Promise<void> {
         status: BROADCAST_STATUS_LABELS[item.status] ?? item.status,
         sent: item.sent,
         failed: item.failed,
+        blocked: item.blocked,
         total: item.total,
         preview: item.text,
       })),
     ),
-    { parse_mode: "HTML", reply_markup: adminMenu() },
+    {
+      parse_mode: "HTML",
+      /*
+       * ⚠️ TO'XTATISH TUGMASI FAQAT ISHLAYOTGANI BO'LSA:
+       * tugagan tarqatmani to'xtatib bo'lmaydi va doimiy turadigan
+       * tugma "bosdim, ishlamadi" degan holatni hosil qilardi.
+       */
+      reply_markup: items.some(
+        (item) =>
+          item.status === "sending" ||
+          item.status === "pending" ||
+          item.status === "scheduled",
+      )
+        ? adminMenu().text(ADMIN_BUTTONS.STOP_LAST).resized()
+        : adminMenu(),
+    },
   );
+}
+
+/**
+ * OXIRGI ISHLAYOTGAN TARQATMANI TO'XTATADI.
+ *
+ * ⚠️ "OXIRGISI" — BOTDA ID YO'Q: xodimdan `cuid` ni
+ * yozishni so'rash mumkin emas. Ro'yxatda esa odatda bitta
+ * ishlayotgan tarqatma bo'ladi — ko'pi bilan ikkitasi, va
+ * eng oxirgisi aynan hozir yuborilayotgani.
+ *
+ * ⚠️ YUBORILGANLARNI QAYTARIB BO'LMAYDI va bot buni
+ * ochiq aytadi: to'xtatish faqat QOLGANLARINI to'xtatadi.
+ */
+async function stopLast(ctx: BotContext): Promise<void> {
+  const result = await adminBroadcastList(String(ctx.from!.id), 5);
+
+  const live = (result.data?.items ?? []).find(
+    (item) =>
+      item.status === "sending" ||
+      item.status === "pending" ||
+      item.status === "scheduled",
+  );
+
+  if (!live) {
+    await ctx.reply(ADMIN_TEXTS.NOTHING_TO_STOP, {
+      parse_mode: "HTML",
+      reply_markup: adminMenu(),
+    });
+    return;
+  }
+
+  const stopped = await adminBroadcastCancel(String(ctx.from!.id), live.id);
+
+  if (!stopped.ok) {
+    await ctx.reply(stopped.error ?? TEXTS.ERROR_GENERIC, {
+      reply_markup: adminMenu(),
+    });
+    return;
+  }
+
+  await ctx.reply(ADMIN_TEXTS.STOPPED(live.sent), {
+    parse_mode: "HTML",
+    reply_markup: adminMenu(),
+  });
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -630,6 +776,14 @@ async function goBack(ctx: BotContext, draft: AdminDraft): Promise<void> {
         return;
       }
       await askDistrict(ctx, draft);
+      return;
+
+    case "options":
+      draft.step = "content";
+      await ctx.reply(ADMIN_TEXTS.ASK_CONTENT, {
+        parse_mode: "HTML",
+        reply_markup: adminContentKeyboard(),
+      });
       return;
 
     case "mode":
