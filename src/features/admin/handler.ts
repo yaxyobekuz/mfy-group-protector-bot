@@ -42,6 +42,9 @@ import {
   adminBroadcastList,
   adminMe,
   adminPreview,
+  adminScheduleActive,
+  adminScheduleCreate,
+  adminScheduleList,
   adminTerritory,
   type BroadcastAudience,
   type BroadcastMode,
@@ -51,9 +54,13 @@ import {
   adminAreaKeyboard,
   adminConfirmKeyboard,
   adminContentKeyboard,
+  adminDaysKeyboard,
   adminMenu,
   adminModeKeyboard,
   adminOptionsKeyboard,
+  adminRepeatKeyboard,
+  adminSchedulePickKeyboard,
+  adminSchedulesKeyboard,
   audienceKeyboard,
   mainMenu,
 } from "../../shared/keyboards";
@@ -64,7 +71,9 @@ import {
   BROADCAST_STATUS_LABELS,
   MODE_LABELS,
   MENU_VALUES,
+  REPEAT_LABELS,
   TEXTS,
+  WEEKDAYS,
 } from "../../shared/texts";
 import { isAlive, type AdminDraft, type BotContext } from "../../shared/context";
 
@@ -166,6 +175,16 @@ export const registerAdmin = (bot: Composer<BotContext>): void => {
       return;
     }
 
+    if (text === ADMIN_BUTTONS.SCHEDULES) {
+      await showSchedules(ctx, draft);
+      return;
+    }
+
+    if (text === ADMIN_BUTTONS.SCHEDULE_TOGGLE) {
+      await askSchedulePick(ctx, draft);
+      return;
+    }
+
     if (text === ADMIN_BUTTONS.STOP_LAST) {
       await stopLast(ctx);
       return;
@@ -184,6 +203,14 @@ export const registerAdmin = (bot: Composer<BotContext>): void => {
         return handleMode(ctx, draft, text);
       case "options":
         return handleOptions(ctx, draft, text);
+      case "repeat":
+        return handleRepeat(ctx, draft, text);
+      case "repeat_days":
+        return handleRepeatDays(ctx, draft, text);
+      case "repeat_times":
+        return handleRepeatTimes(ctx, draft, text);
+      case "schedule_pick":
+        return handleSchedulePick(ctx, draft, text);
       case "confirm":
         return handleConfirm(ctx, draft, text);
       default:
@@ -519,7 +546,7 @@ async function handleOptions(
   text: string,
 ): Promise<void> {
   if (text === ADMIN_BUTTONS.OPT_DONE) {
-    await showConfirm(ctx, draft);
+    await askRepeat(ctx, draft);
     return;
   }
 
@@ -538,8 +565,393 @@ async function handleOptions(
   await askOptions(ctx, draft);
 }
 
+
+// ════════════════════════════════════════════════════════════════════
+//  6-QADAM: TAKRORLANISH
+// ════════════════════════════════════════════════════════════════════
+
+/**
+ * ⚠️ TASDIQDAN OLDIN SO'RALADI: tasdiqlash matni takrorlanishni
+ * KO'RSATISHI kerak ("har kuni 09:00 da"). Tasdiqdan keyin
+ * so'ralsa, xodim "Yuborish" ni bosib bo'lgandan keyin yana savol
+ * ko'rardi — va o'shanda xabar allaqachon ketgan bo'lardi.
+ */
+async function askRepeat(ctx: BotContext, draft: AdminDraft): Promise<void> {
+  draft.step = "repeat";
+
+  await ctx.reply(ADMIN_TEXTS.PICK_REPEAT, {
+    parse_mode: "HTML",
+    reply_markup: adminRepeatKeyboard(),
+  });
+}
+
+async function handleRepeat(
+  ctx: BotContext,
+  draft: AdminDraft,
+  text: string,
+): Promise<void> {
+  if (text === ADMIN_BUTTONS.REPEAT_ONCE) {
+    /*
+     * ⚠️ TOZALANADI, SAQLANMAYDI: xodim avval "har kuni" ni
+     * tanlab, keyin "bir marta" ga qaytsa, eski vaqtlar qolib
+     * ketardi — va tasdiq ekranida "har kuni" deb turardi.
+     */
+    delete draft.repeat;
+    delete draft.times;
+    delete draft.weekdays;
+    delete draft.minute;
+
+    await showConfirm(ctx, draft);
+    return;
+  }
+
+  if (text === ADMIN_BUTTONS.REPEAT_HOURLY) {
+    draft.repeat = "hourly";
+    draft.step = "repeat_times";
+
+    await ctx.reply(ADMIN_TEXTS.ASK_MINUTE, {
+      parse_mode: "HTML",
+      reply_markup: adminContentKeyboard(),
+    });
+    return;
+  }
+
+  if (text === ADMIN_BUTTONS.REPEAT_DAILY) {
+    draft.repeat = "daily";
+    draft.weekdays = [];
+    draft.step = "repeat_times";
+
+    await ctx.reply(ADMIN_TEXTS.ASK_TIMES, {
+      parse_mode: "HTML",
+      reply_markup: adminContentKeyboard(),
+    });
+    return;
+  }
+
+  if (text === ADMIN_BUTTONS.REPEAT_WEEKLY) {
+    draft.repeat = "weekly";
+    draft.weekdays = draft.weekdays ?? [];
+
+    await askRepeatDays(ctx, draft);
+    return;
+  }
+
+  await askRepeat(ctx, draft);
+}
+
+/**
+ * HAFTA KUNLARI.
+ *
+ * ⚠️ KUNLAR VAQTDAN OLDIN SO'RALADI: "payshanba 09:00" degan
+ * tartib odam o'ylaganidek va teskarisida xodim vaqtni yozib
+ * bo'lib, keyin kunlarni tanlashga qaytardi.
+ */
+async function askRepeatDays(ctx: BotContext, draft: AdminDraft): Promise<void> {
+  draft.step = "repeat_days";
+
+  const picked = WEEKDAYS.filter((day) =>
+    (draft.weekdays ?? []).includes(day.value),
+  ).map((day) => day.label);
+
+  await ctx.reply(ADMIN_TEXTS.PICK_DAYS(picked), {
+    parse_mode: "HTML",
+    reply_markup: adminDaysKeyboard(draft.weekdays ?? []),
+  });
+}
+
+async function handleRepeatDays(
+  ctx: BotContext,
+  draft: AdminDraft,
+  text: string,
+): Promise<void> {
+  if (text === ADMIN_BUTTONS.REPEAT_DAYS_DONE) {
+    if ((draft.weekdays ?? []).length === 0) {
+      await ctx.reply(ADMIN_TEXTS.NEED_DAYS, {
+        reply_markup: adminDaysKeyboard([]),
+      });
+      return;
+    }
+
+    draft.step = "repeat_times";
+
+    await ctx.reply(ADMIN_TEXTS.ASK_TIMES, {
+      parse_mode: "HTML",
+      reply_markup: adminContentKeyboard(),
+    });
+    return;
+  }
+
+  /*
+   * ⚠️ `✅` OLIB TASHLANADI: tanlangan kun tugmasida belgi
+   * turadi va matn o'sha belgi bilan keladi — u tozalanmasa,
+   * kunni QAYTA bosib o'chirib bo'lmasdi.
+   */
+  const clean = text.replace(/^\u2705\s*/, "").trim().toLowerCase();
+
+  const day = WEEKDAYS.find((item) => item.label.toLowerCase() === clean);
+
+  if (!day) {
+    await askRepeatDays(ctx, draft);
+    return;
+  }
+
+  const current = draft.weekdays ?? [];
+
+  draft.weekdays = current.includes(day.value)
+    ? current.filter((value) => value !== day.value)
+    : [...current, day.value];
+
+  await askRepeatDays(ctx, draft);
+}
+
+/**
+ * VAQTLARNI O'QIYDI.
+ *
+ * ⚠️ VERGUL BILAN BIR NECHTA: "ertalab va kechqurun" degan talab
+ * eng ko'p uchraydiganlardan va ikki alohida qoida bilan hal
+ * qilinsa, matnni tahrirlagan odam bittasini unutardi.
+ *
+ * ⚠️ BOTDA TEKSHIRILADI, LEKIN SERVER BARIBIR TEKSHIRADI
+ * (`validateRepeat`): bu yerdagisi faqat xodimga darhol aytish
+ * uchun — u serverning o'rnini BOSMAYDI.
+ */
+async function handleRepeatTimes(
+  ctx: BotContext,
+  draft: AdminDraft,
+  text: string,
+): Promise<void> {
+  if (draft.repeat === "hourly") {
+    const minute = Number(text.replace(/[^\d]/g, ""));
+
+    if (!Number.isInteger(minute) || minute < 0 || minute > 59 || text.trim() === "") {
+      await ctx.reply(ADMIN_TEXTS.BAD_MINUTE, {
+        parse_mode: "HTML",
+        reply_markup: adminContentKeyboard(),
+      });
+      return;
+    }
+
+    draft.minute = minute;
+    draft.times = [];
+
+    await showConfirm(ctx, draft);
+    return;
+  }
+
+  const parts = text
+    .split(/[,;\s]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  const times: string[] = [];
+
+  for (const part of parts) {
+    const match = /^(\d{1,2})[:.](\d{2})$/.exec(part);
+    if (!match) {
+      await ctx.reply(ADMIN_TEXTS.BAD_TIMES, {
+        parse_mode: "HTML",
+        reply_markup: adminContentKeyboard(),
+      });
+      return;
+    }
+
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+
+    if (hours > 23 || minutes > 59) {
+      await ctx.reply(ADMIN_TEXTS.BAD_TIMES, {
+        parse_mode: "HTML",
+        reply_markup: adminContentKeyboard(),
+      });
+      return;
+    }
+
+    /*
+     * ⚠️ YAGONA SHAKLDA SAQLANADI (`09:00`): odam "9:0" yoki
+     * "9.00" deb yozishi mumkin va server `"HH:MM"` ni kutadi.
+     * Normallashtirilmasa, qoida JIMGINA ishlamay qolardi.
+     */
+    const normalized = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+
+    // ⚠️ TAKROR TASHLANADI: "09:00, 09:00" server tomonidan rad
+    // etilardi va xodim sababini tushunmasdi.
+    if (!times.includes(normalized)) times.push(normalized);
+  }
+
+  if (times.length === 0 || times.length > 12) {
+    await ctx.reply(ADMIN_TEXTS.BAD_TIMES, {
+      parse_mode: "HTML",
+      reply_markup: adminContentKeyboard(),
+    });
+    return;
+  }
+
+  draft.times = times.sort();
+  delete draft.minute;
+
+  await showConfirm(ctx, draft);
+}
+
+/**
+ * QOIDANI ODAM O'QIYDIGAN SATRGA AYLANTIRADI.
+ *
+ * ⚠️ BITTA JOYDA: ayni satr tasdiq ekranida ham, ro'yxatda ham,
+ * "qo'shildi" xabarida ham kerak — uch joyda yozilsa, bittasi
+ * albatta eskirardi.
+ */
+function describeRepeat(data: {
+  repeat?: "hourly" | "daily" | "weekly";
+  times?: string[];
+  weekdays?: number[];
+  minute?: number | null;
+}): string {
+  if (!data.repeat) return "Bir marta";
+
+  if (data.repeat === "hourly") {
+    return `Har soat :${String(data.minute ?? 0).padStart(2, "0")} da`;
+  }
+
+  const times = (data.times ?? []).join(", ");
+
+  if (data.repeat === "weekly") {
+    const days = WEEKDAYS.filter((day) => (data.weekdays ?? []).includes(day.value))
+      .map((day) => day.short)
+      .join(", ");
+
+    return `${days} — ${times}`;
+  }
+
+  return `Har kuni ${times}`;
+}
+
+// ════════════════════════════════════════════════════════════════════
+//  TAKRORIY QOIDALAR — RO'YXAT VA TO'XTATISH
+// ════════════════════════════════════════════════════════════════════
+
+/**
+ * ⚠️ ID'LAR SESSIYAGA YOZILADI: botda `cuid` ni qo'lda yozib
+ * bo'lmaydi va ro'yxat TARTIB RAQAMI bilan ko'rsatiladi
+ * (`AdminDraft.scheduleIds` izohi).
+ */
+async function showSchedules(ctx: BotContext, draft: AdminDraft): Promise<void> {
+  const result = await adminScheduleList(String(ctx.from!.id));
+
+  if (!result.ok) {
+    await ctx.reply(result.error ?? TEXTS.ERROR_GENERIC, { reply_markup: adminMenu() });
+    return;
+  }
+
+  const items = result.data ?? [];
+
+  draft.scheduleIds = items.map((item) => item.id);
+
+  if (items.length === 0) {
+    await ctx.reply(ADMIN_TEXTS.SCHEDULES_EMPTY, {
+      parse_mode: "HTML",
+      reply_markup: adminSchedulesKeyboard(false),
+    });
+    return;
+  }
+
+  await ctx.reply(
+    ADMIN_TEXTS.SCHEDULES(
+      items.map((item, index) => ({
+        index: index + 1,
+        repeat: describeRepeat(item),
+        audience: AUDIENCE_LABELS[item.audience] ?? item.audience,
+        area: item.mahalla?.name ?? item.district?.name ?? "Butun viloyat",
+        next: item.nextRunAt ? formatDateTimeUz(item.nextRunAt) : "—",
+        active: item.isActive,
+        runCount: item.runCount,
+        preview: item.text,
+        error: item.lastError,
+      })),
+    ),
+    { parse_mode: "HTML", reply_markup: adminSchedulesKeyboard(true) },
+  );
+}
+
+async function askSchedulePick(ctx: BotContext, draft: AdminDraft): Promise<void> {
+  /*
+   * ⚠️ RO'YXAT QAYTA O'QILADI: eski indekslar qolib ketsa, xodim
+   * "2" ni bosib, BOSHQA qoidani to'xtatib qo'yardi — qoida
+   * panelda ham o'chirilgan bo'lishi mumkin.
+   */
+  const result = await adminScheduleList(String(ctx.from!.id));
+
+  const items = result.data ?? [];
+  draft.scheduleIds = items.map((item) => item.id);
+
+  if (items.length === 0) {
+    await ctx.reply(ADMIN_TEXTS.SCHEDULES_EMPTY, {
+      parse_mode: "HTML",
+      reply_markup: adminSchedulesKeyboard(false),
+    });
+    return;
+  }
+
+  draft.step = "schedule_pick";
+
+  await ctx.reply(ADMIN_TEXTS.PICK_SCHEDULE, {
+    parse_mode: "HTML",
+    reply_markup: adminSchedulePickKeyboard(items.length),
+  });
+}
+
+async function handleSchedulePick(
+  ctx: BotContext,
+  draft: AdminDraft,
+  text: string,
+): Promise<void> {
+  const index = Number(text.trim());
+  const ids = draft.scheduleIds ?? [];
+
+  if (!Number.isInteger(index) || index < 1 || index > ids.length) {
+    await askSchedulePick(ctx, draft);
+    return;
+  }
+
+  const id = ids[index - 1]!;
+
+  /*
+   * ⚠️ HOLAT SERVERDAN O'QILADI, BOTDA EMAS: qoida panelda
+   * to'xtatilgan bo'lishi mumkin va botdagi eski holat bo'yicha
+   * "yoqish" yuborilsa, u teskarisini qilardi.
+   */
+  const list = await adminScheduleList(String(ctx.from!.id));
+  const current = (list.data ?? []).find((item) => item.id === id);
+
+  if (!current) {
+    await askSchedulePick(ctx, draft);
+    return;
+  }
+
+  const result = await adminScheduleActive(
+    String(ctx.from!.id),
+    id,
+    !current.isActive,
+  );
+
+  if (!result.ok) {
+    await ctx.reply(result.error ?? TEXTS.ERROR_GENERIC, {
+      reply_markup: adminSchedulesKeyboard(true),
+    });
+    return;
+  }
+
+  draft.step = "audience";
+
+  await ctx.reply(
+    ADMIN_TEXTS.SCHEDULE_TOGGLED({
+      active: result.data!.isActive,
+      next: result.data!.nextRunAt ? formatDateTimeUz(result.data!.nextRunAt) : "—",
+    }),
+    { parse_mode: "HTML", reply_markup: adminMenu() },
+  );
+}
+
 // ═══════════════════════════════════════════════════════════════════
-//  6-QADAM: TASDIQ
+//  7-QADAM: TASDIQ
 // ═══════════════════════════════════════════════════════════════════
 
 /**
@@ -595,6 +1007,12 @@ async function showConfirm(ctx: BotContext, draft: AdminDraft): Promise<void> {
       silent: draft.silent ?? false,
       pinMessage: draft.pinMessage ?? false,
       preview: draft.message ?? null,
+      /*
+       * ⚠️ TAKRORLANISH TASDIQDA KO'RSATILADI: "har kuni" degan
+       * tanlov bir marta bosiladi, xabar esa OYLAB ketadi —
+       * aytilmasa, xodim buni faqat ertasi kuni sezardi.
+       */
+      repeat: draft.repeat ? describeRepeat(draft) : null,
     }),
     { parse_mode: "HTML", reply_markup: adminConfirmKeyboard() },
   );
@@ -610,7 +1028,13 @@ async function handleConfirm(
     return;
   }
 
-  const result = await adminBroadcast(String(ctx.from!.id), {
+  /**
+   * ⚠️ MAZMUN BIR JOYDA YIG'ILADI: takroriy va bir martalik
+   * tarqatma AYNI maydonlarni yuboradi va ikki joyda qo'lda
+   * ko'chirilsa, yangi imkoniyat bittasida tushib qolardi
+   * (`BotBroadcastDto` dagi ayni qaror).
+   */
+  const content = {
     audience: draft.audience!,
     mode: draft.mode!,
     message: draft.message,
@@ -621,7 +1045,48 @@ async function handleConfirm(
     activeDays: draft.audience === "citizens_active" ? 30 : undefined,
     silent: draft.silent ?? false,
     pinMessage: draft.pinMessage ?? false,
-  });
+  };
+
+  const total = (draft.citizens ?? 0) + (draft.groups ?? 0) + (draft.channels ?? 0);
+
+  // ── TAKRORIY QOIDA ──────────────────────────────────────────────
+  if (draft.repeat) {
+    const created = await adminScheduleCreate(String(ctx.from!.id), {
+      ...content,
+      repeat: draft.repeat,
+      times: draft.times ?? [],
+      weekdays: draft.weekdays ?? [],
+      minute: draft.minute ?? 0,
+    });
+
+    if (!created.ok) {
+      /*
+       * ⚠️ HOLAT TOZALANMAYDI: server vaqtincha yiqilgan bo'lsa,
+       * xodim xabarni QAYTA yozmasligi kerak — u shunchaki
+       * yana «Yuborish» ni bosadi.
+       */
+      await ctx.reply(created.error ?? TEXTS.ERROR_GENERIC, {
+        reply_markup: adminConfirmKeyboard(),
+      });
+      return;
+    }
+
+    ctx.session.admin = { step: "audience", startedAt: Date.now() };
+
+    await ctx.reply(
+      ADMIN_TEXTS.SCHEDULE_CREATED({
+        repeat: describeRepeat(created.data!),
+        next: created.data!.nextRunAt
+          ? formatDateTimeUz(created.data!.nextRunAt)
+          : "—",
+        total,
+      }),
+      { parse_mode: "HTML", reply_markup: adminMenu() },
+    );
+    return;
+  }
+
+  const result = await adminBroadcast(String(ctx.from!.id), content);
 
   if (!result.ok) {
     /**
@@ -634,8 +1099,6 @@ async function handleConfirm(
     });
     return;
   }
-
-  const total = (draft.citizens ?? 0) + (draft.groups ?? 0) + (draft.channels ?? 0);
 
   ctx.session.admin = { step: "audience", startedAt: Date.now() };
 
@@ -786,8 +1249,38 @@ async function goBack(ctx: BotContext, draft: AdminDraft): Promise<void> {
       });
       return;
 
-    case "mode":
+    /*
+     * ⚠️ TASDIQDAN TAKRORLANISHGA QAYTILADI, MATNGA EMAS: xodim
+     * odatda "har kuni" ni noto'g'ri tanlaganini tasdiq ekranida
+     * ko'radi va butun matnni qayta yozishga majbur
+     * bo'lmasligi kerak — ayniqsa xabar forward qilingan
+     * bo'lsa (uni qayta topish kerak bo'lardi).
+     */
     case "confirm":
+      await askRepeat(ctx, draft);
+      return;
+
+    case "repeat":
+      await askOptions(ctx, draft);
+      return;
+
+    case "repeat_days":
+      await askRepeat(ctx, draft);
+      return;
+
+    case "repeat_times":
+      if (draft.repeat === "weekly") {
+        await askRepeatDays(ctx, draft);
+        return;
+      }
+      await askRepeat(ctx, draft);
+      return;
+
+    case "schedule_pick":
+      await showSchedules(ctx, draft);
+      return;
+
+    case "mode":
       draft.step = "content";
       await ctx.reply(ADMIN_TEXTS.ASK_CONTENT, {
         parse_mode: "HTML",

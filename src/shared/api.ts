@@ -565,6 +565,70 @@ export const adminBroadcastList = (telegramId: string, limit = 5) =>
     body: { telegramId, limit },
   });
 
+// ════════════════════════════════════════════════════════════════════
+//  TAKRORIY TARQATMA
+// ════════════════════════════════════════════════════════════════════
+
+/**
+ * ⚠️ MAZMUN MAYDONLARI `BroadcastPayload` DAN MEROS: bir martalik
+ * tarqatmaga yangi imkoniyat qo'shilganda u takroriysiga ham o'zi
+ * yetib boradi — nusxa yozilsa, bittasi albatta eskirardi
+ * (serverdagi `CreateScheduleDto` bilan ayni qaror).
+ */
+export interface SchedulePayload extends BroadcastPayload {
+  repeat: "hourly" | "daily" | "weekly";
+  /** `"HH:MM"` — Toshkent vaqti. `daily` va `weekly` uchun. */
+  times?: string[];
+  /** 0 = yakshanba … 6 = shanba. Faqat `weekly`. */
+  weekdays?: number[];
+  /** Har soatning qaysi daqiqasida. Faqat `hourly`. */
+  minute?: number;
+}
+
+export interface ScheduleItem {
+  id: string;
+  title: string | null;
+  audience: BroadcastAudience;
+  text: string | null;
+  repeat: "hourly" | "daily" | "weekly";
+  times: string[];
+  weekdays: number[];
+  minute: number | null;
+  isActive: boolean;
+  nextRunAt: string | null;
+  runCount: number;
+  lastError: string | null;
+  district: { id: string; name: string } | null;
+  mahalla: { id: string; name: string } | null;
+}
+
+export const adminScheduleCreate = (telegramId: string, payload: SchedulePayload) =>
+  request<ScheduleItem>("/bot/admin/broadcasts/schedules", {
+    method: "POST",
+    body: { telegramId, ...payload },
+  });
+
+export const adminScheduleList = (telegramId: string) =>
+  request<ScheduleItem[]>("/bot/admin/broadcasts/schedules/list", {
+    method: "POST",
+    body: { telegramId },
+  });
+
+/**
+ * ⚠️ TO'XTATISH — O'CHIRISH EMAS: qoida bazada qoladi va uni
+ * qayta yoqish mumkin. O'chirilsa, u yaratgan tarqatmalar tarixda
+ * "qayerdan kelgani" noma'lum bo'lib qolardi.
+ */
+export const adminScheduleActive = (
+  telegramId: string,
+  scheduleId: string,
+  isActive: boolean,
+) =>
+  request<ScheduleItem>("/bot/admin/broadcasts/schedules/active", {
+    method: "POST",
+    body: { telegramId, scheduleId, isActive },
+  });
+
 /**
  * TASHQI QORA RO'YXAT — URLhaus, PhishTank, AdGuard va h.k.
  *

@@ -120,6 +120,18 @@ export interface AdminDraft {
     | "content"
     | "mode"
     | "options"
+    /**
+     * ⚠️ TAKRORLANISH SOZLAMADAN KEYIN, TASDIQDAN OLDIN: u
+     * auditoriya va matnga bog'liq emas, lekin tasdiqlash matni
+     * uni KO'RSATISHI kerak ("har kuni 09:00 da"). Tasdiqdan
+     * keyin so'ralsa, xodim "yuborish" ni bosib bo'lgandan keyin
+     * yana savol ko'rardi.
+     */
+    | "repeat"
+    | "repeat_days"
+    | "repeat_times"
+    /** Takroriy qoidani to'xtatish/yoqish uchun tanlov. */
+    | "schedule_pick"
     | "confirm";
 
   /**
@@ -167,6 +179,36 @@ export interface AdminDraft {
   silent?: boolean;
   /** ⚠️ Faqat guruh va kanalda ishlaydi. */
   pinMessage?: boolean;
+
+  /**
+   * TAKRORLANISH.
+   *
+   * ⚠️ `undefined` — "BIR MARTA", alohida `"once"` qiymati YO'Q:
+   * server enumida bunday qiymat yo'q va uni botda o'ylab
+   * chiqarish "bir marta takrorlanadigan qoida" degan ma'nosiz
+   * yozuvga olib borardi.
+   */
+  repeat?: "hourly" | "daily" | "weekly";
+  /** `"HH:MM"` — Toshkent vaqti. */
+  times?: string[];
+  /** 0 = yakshanba … 6 = shanba. */
+  weekdays?: number[];
+  /** Har soatning qaysi daqiqasida — `hourly` uchun. */
+  minute?: number;
+
+  /**
+   * RO'YXATDA KO'RSATILGAN QOIDALARNING ID'LARI.
+   *
+   * ⚠️ BOTDA `cuid` NI QO'LDA YOZIB BO'LMAYDI: xodimdan 25
+   * belgili id ni so'rash mumkin emas, shuning uchun ro'yxat
+   * TARTIB RAQAMI bilan ko'rsatiladi va raqam shu massivga
+   * indeks bo'ladi.
+   *
+   * ⚠️ RO'YXAT HAR SAFAR QAYTA O'QILADI: eski indekslar qolib
+   * ketsa, xodim "2" ni bosib, BOSHQA qoidani to'xtatib
+   * qo'yardi.
+   */
+  scheduleIds?: string[];
 
   startedAt: number;
 }

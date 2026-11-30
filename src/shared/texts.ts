@@ -453,6 +453,20 @@ export const ADMIN_BUTTONS = {
 
   /** ⚠️ Oxirgi tarqatmani to'xtatish — ro'yxat ostida. */
   STOP_LAST: "🛑 Oxirgisini to'xtatish",
+
+  // ── Takrorlanish ────────────────────────────────────────────────
+  //
+  // ⚠️ "BIR MARTA" BIRINCHI VA STANDART: tarqatmaning aksariyati
+  // bir martalik va takroriy tanlov birinchi turganda xodim uni
+  // bexosdan bosib, xabar har kuni ketib qolardi.
+  SCHEDULES: "🔁 Takroriy tarqatmalar",
+  REPEAT_ONCE: "➡️ Bir marta yuborilsin",
+  REPEAT_DAILY: "🔅 Har kuni",
+  REPEAT_WEEKLY: "📅 Har hafta",
+  REPEAT_HOURLY: "⏱ Har soat",
+  REPEAT_DAYS_DONE: "➡️ Kunlar tanlandi",
+  /** Qoidani to'xtatish yoki qayta yoqish — ro'yxat ostida. */
+  SCHEDULE_TOGGLE: "⏸ Qoidani to'xtatish / yoqish",
 } as const;
 
 export const ADMIN_BUTTON_VALUES: ReadonlySet<string> = new Set(
@@ -537,6 +551,17 @@ export const ADMIN_TEXTS = {
     silent: boolean;
     pinMessage: boolean;
     preview: string | null;
+    /**
+     * ⚠️ TAKRORLANISH TASDIQDA KO'RSATILADI: "har kuni" degan
+     * tanlov bir marta bosiladi, xabar esa OYLAB ketadi — va
+     * guruhga yuborilganini o'chirib bo'lmaydi. Aytilmasa, xodim
+     * buni faqat ertasi kuni sezardi.
+     *
+     * ⚠️ `null` — BIR MARTALIK: qator UMUMAN chiqmaydi. "Bir
+     * marta" deb yozilsa, u har tasdiqda ko'rinib, muhim
+     * qatorlarni ko'zdan yashirardi.
+     */
+    repeat?: string | null;
   }) =>
     [
       "<b>Tekshiring</b>",
@@ -544,6 +569,7 @@ export const ADMIN_TEXTS = {
       `Kimga: <b>${escapeHtml(data.audience)}</b>`,
       `Hudud: <b>${escapeHtml(data.area)}</b>`,
       `Usul: <b>${escapeHtml(data.mode)}</b>`,
+      ...(data.repeat ? [`🔁 Takrorlanish: <b>${escapeHtml(data.repeat)}</b>`] : []),
       "",
       `👥 Fuqaro: <b>${data.citizens}</b>`,
       `💬 Guruh: <b>${data.groups}</b>`,
@@ -562,7 +588,9 @@ export const ADMIN_TEXTS = {
         ? ["", "<b>Matn:</b>", `<i>${escapeHtml(truncate(data.preview, 400))}</i>`]
         : []),
       "",
-      "<i>Yuborilgan xabarni qaytarib bo'lmaydi.</i>",
+      data.repeat
+        ? "<i>Qoida to'xtatilmaguncha xabar belgilangan vaqtlarda qayta-qayta ketadi.</i>"
+        : "<i>Yuborilgan xabarni qaytarib bo'lmaydi.</i>",
     ].join("\n"),
 
   EMPTY_AUDIENCE: [
@@ -586,6 +614,135 @@ export const ADMIN_TEXTS = {
     ].join("\n"),
 
   HISTORY_EMPTY: "Hali tarqatma yuborilmagan.",
+
+  // ── Takroriy tarqatma ───────────────────────────────────────────
+
+  /**
+   * ⚠️ TAKRORIYLIK OQIBATI OCHIQ YOZILADI: "har kuni" degan
+   * tanlov bir marta bosiladi, xabar esa OYLAB ketadi — va
+   * guruhga yuborilganini o'chirib bo'lmaydi.
+   */
+  PICK_REPEAT: [
+    "<b>Qachon yuborilsin?</b>",
+    "",
+    "➡️ <b>Bir marta</b> — hoziroq yuboriladi.",
+    "🔅 <b>Har kuni</b> — siz ko'rsatgan vaqtlarda.",
+    "📅 <b>Har hafta</b> — tanlangan kunlarda.",
+    "⏱ <b>Har soat</b> — har soatning belgilangan daqiqasida.",
+    "",
+    "<i>Takroriy qoida to'xtatilmaguncha ishlaydi.</i>",
+  ].join("\n"),
+
+  PICK_DAYS: (selected: string[]) =>
+    [
+      "<b>Hafta kunlarini tanlang.</b>",
+      "",
+      selected.length > 0
+        ? `Tanlandi: <b>${escapeHtml(selected.join(", "))}</b>`
+        : "<i>Hali hech qaysi kun tanlanmagan.</i>",
+      "",
+      "<i>Bosish bilan qo'shiladi yoki olib tashlanadi. Tugatgach — «➡️ Kunlar tanlandi».</i>",
+    ].join("\n"),
+
+  /**
+   * ⚠️ VAQT TOSHKENT BO'YICHA DEB AYTILADI: server `+5` ni
+   * doimiy deb oladi va xodim chet elda bo'lsa, "9:00" boshqa
+   * vaqtda chiqib, sababini hech kim topa olmasdi.
+   */
+  ASK_TIMES: [
+    "<b>Soat nechada yuborilsin?</b>",
+    "",
+    "Vaqtni <b>SS:DD</b> ko'rinishida yozing — masalan <code>09:00</code>.",
+    "Bir nechta bo'lsa, vergul bilan: <code>09:00, 18:30</code>.",
+    "",
+    "<i>Vaqt Toshkent bo'yicha.</i>",
+  ].join("\n"),
+
+  ASK_MINUTE: [
+    "<b>Har soatning qaysi daqiqasida?</b>",
+    "",
+    "0 dan 59 gacha son yozing — masalan <code>0</code> (har soat 00 da).",
+  ].join("\n"),
+
+  BAD_TIMES: [
+    "Vaqtni tushunmadim.",
+    "",
+    "<i>Masalan: <code>09:00</code> yoki <code>09:00, 18:30</code>.</i>",
+  ].join("\n"),
+
+  BAD_MINUTE: "0 dan 59 gacha son yozing — masalan <code>0</code>.",
+
+  NEED_DAYS: "Kamida bitta hafta kunini tanlang.",
+
+  /**
+   * ⚠️ "YUBORILDI" EMAS, "QO'SHILDI": qoida kelajak uchun va
+   * xabar HOZIR ketmaydi. "Yuborildi" deyilsa, xodim natijani
+   * izlab, "ishlamadi" deb o'ylardi.
+   */
+  SCHEDULE_CREATED: (data: { repeat: string; next: string; total: number }) =>
+    [
+      "🔁 <b>Takroriy tarqatma qo'shildi.</b>",
+      "",
+      `Takrorlanish: <b>${escapeHtml(data.repeat)}</b>`,
+      `Keyingi yuborish: <b>${escapeHtml(data.next)}</b>`,
+      `Manzillar soni: <b>${data.total}</b>`,
+      "",
+      "<i>«🔁 Takroriy tarqatmalar» dan to'xtatish mumkin.</i>",
+    ].join("\n"),
+
+  SCHEDULES_EMPTY: [
+    "Takroriy tarqatma yo'q.",
+    "",
+    "<i>Xabar yuborish oqimida «🔅 Har kuni» yoki «📅 Har hafta» ni tanlang.</i>",
+  ].join("\n"),
+
+  SCHEDULES: (
+    items: {
+      index: number;
+      repeat: string;
+      audience: string;
+      area: string;
+      next: string;
+      active: boolean;
+      runCount: number;
+      preview: string | null;
+      error: string | null;
+    }[],
+  ) =>
+    [
+      "<b>🔁 Takroriy tarqatmalar</b>",
+      "",
+      ...items.flatMap((item) => [
+        `<b>${item.index}.</b> ${escapeHtml(item.repeat)} · ${escapeHtml(item.audience)} · ${escapeHtml(item.area)}`,
+        item.active
+          ? `   Keyingisi: <b>${escapeHtml(item.next)}</b>${item.runCount > 0 ? ` · ${item.runCount} marta yuborilgan` : ""}`
+          : "   ⏸ <b>To'xtatilgan</b>",
+        ...(item.error ? [`   ⚠️ ${escapeHtml(truncate(item.error, 120))}`] : []),
+        ...(item.preview
+          ? [`   <i>${escapeHtml(truncate(item.preview, 120))}</i>`]
+          : []),
+        "",
+      ]),
+    ].join("\n"),
+
+  PICK_SCHEDULE: [
+    "<b>Qaysi qoida?</b>",
+    "",
+    "<i>Tartib raqamini bosing — faol bo'lsa to'xtatiladi, to'xtatilgan bo'lsa qayta yoqiladi.</i>",
+  ].join("\n"),
+
+  SCHEDULE_TOGGLED: (data: { active: boolean; next: string }) =>
+    data.active
+      ? [
+          "▶️ <b>Qoida yoqildi.</b>",
+          "",
+          `Keyingi yuborish: <b>${escapeHtml(data.next)}</b>`,
+        ].join("\n")
+      : [
+          "⏸ <b>Qoida to'xtatildi.</b>",
+          "",
+          "<i>Xabar endi yuborilmaydi. Qayta yoqish mumkin.</i>",
+        ].join("\n"),
 
   NOTHING_TO_STOP: [
     "To'xtatadigan tarqatma yo'q.",
@@ -652,6 +809,37 @@ export const AUDIENCE_LABELS: Record<string, string> = {
   both: "Fuqarolar va guruhlar",
   all: "Hammaga",
 };
+
+/**
+ * TAKRORLANISH YORLIQLARI.
+ *
+ * ⚠️ PANELDAGI `REPEAT_LABELS` NING KO'ZGUSI (`admin/.../labels.ts`):
+ * botda import yo'q — ikki mustaqil repo. Qiymat qo'shilsa,
+ * IKKALASI ham tahrirlanadi.
+ */
+export const REPEAT_LABELS: Record<string, string> = {
+  hourly: "Har soat",
+  daily: "Har kuni",
+  weekly: "Har hafta",
+};
+
+/**
+ * HAFTA KUNLARI — `0` = YAKSHANBA.
+ *
+ * ⚠️ TARTIB DUSHANBADAN, LEKIN INDEKS O'ZGARMAYDI: O'zbekistonda
+ * hafta dushanbadan boshlanadi, `Date.getUTCDay()` esa
+ * yakshanbani `0` deb beradi — massiv tartibini o'zgartirib
+ * indeksni ham surish eng ko'p xato qilinadigan joy bo'lardi.
+ */
+export const WEEKDAYS: { value: number; short: string; label: string }[] = [
+  { value: 1, short: "Du", label: "Dushanba" },
+  { value: 2, short: "Se", label: "Seshanba" },
+  { value: 3, short: "Ch", label: "Chorshanba" },
+  { value: 4, short: "Pa", label: "Payshanba" },
+  { value: 5, short: "Ju", label: "Juma" },
+  { value: 6, short: "Sh", label: "Shanba" },
+  { value: 0, short: "Ya", label: "Yakshanba" },
+];
 
 export const MODE_LABELS: Record<string, string> = {
   text: "Matn",

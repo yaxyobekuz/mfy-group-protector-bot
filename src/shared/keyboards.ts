@@ -17,7 +17,7 @@
 
 import { Keyboard } from "grammy";
 
-import { ADMIN_BUTTONS, BUTTONS } from "./texts";
+import { ADMIN_BUTTONS, BUTTONS, WEEKDAYS } from "./texts";
 
 /** Asosiy menyu. */
 export const mainMenu = (): Keyboard =>
@@ -171,10 +171,106 @@ export const adminMenu = (): Keyboard =>
   new Keyboard()
     .text(ADMIN_BUTTONS.BROADCAST)
     .row()
+    /*
+     * ⚠️ TAKRORIYLAR TARIXDAN YUQORIDA: tarix — "nima
+     * yuborildi" degan o'tmish, takroriylar esa "nima
+     * yuboriladi" degan KELAJAK. Pastda qolsa, xodim ertalab
+     * chiqadigan e'lonni tekshirish uchun ro'yxatni aylanib
+     * yurardi.
+     */
+    .text(ADMIN_BUTTONS.SCHEDULES)
+    .row()
     .text(ADMIN_BUTTONS.HISTORY)
     .row()
     .text(ADMIN_BUTTONS.EXIT)
     .resized();
+
+/**
+ * TAKRORLANISH TANLOVI.
+ *
+ * ⚠️ "BIR MARTA" ENG YUQORIDA: tarqatmaning aksariyati bir
+ * martalik va takroriy tanlov birinchi turganda xodim uni
+ * bexosdan bosib qo'yardi — xabar esa oylab ketardi.
+ */
+export const adminRepeatKeyboard = (): Keyboard =>
+  new Keyboard()
+    .text(ADMIN_BUTTONS.REPEAT_ONCE)
+    .row()
+    .text(ADMIN_BUTTONS.REPEAT_DAILY)
+    .text(ADMIN_BUTTONS.REPEAT_WEEKLY)
+    .row()
+    .text(ADMIN_BUTTONS.REPEAT_HOURLY)
+    .row()
+    .text(ADMIN_BUTTONS.BACK)
+    .text(ADMIN_BUTTONS.EXIT)
+    .resized();
+
+/**
+ * HAFTA KUNLARI — YOQIB/O'CHIRILADIGAN TUGMALAR.
+ *
+ * ⚠️ TANLANGANI TUGMADA BELGILANADI (`✅`): Telegram'da
+ * "belgilangan tugma" tushunchasi yo'q va holat ko'rinmasa, xodim
+ * nimani bosganini eslab qolishi kerak bo'lardi
+ * (`adminOptionsKeyboard` bilan ayni qaror).
+ *
+ * ⚠️ YORLIQ `WEEKDAYS` DAN, QO'LDA YOZILMAYDI: kun nomlari
+ * yagona manbada va ikki joyda yozilsa, bittasi eskirardi.
+ */
+export const adminDaysKeyboard = (selected: number[]): Keyboard => {
+  const keyboard = new Keyboard();
+
+  WEEKDAYS.forEach((day, index) => {
+    keyboard.text(
+      selected.includes(day.value) ? `✅ ${day.label}` : day.label,
+    );
+    // ⚠️ IKKI USTUN: yetti kun bitta ustunda ekranning yarmini
+    // egallab, «Kunlar tanlandi» tugmasi pastga tushib ketardi.
+    if (index % 2 === 1) keyboard.row();
+  });
+
+  return keyboard
+    .row()
+    .text(ADMIN_BUTTONS.REPEAT_DAYS_DONE)
+    .row()
+    .text(ADMIN_BUTTONS.BACK)
+    .text(ADMIN_BUTTONS.EXIT)
+    .resized();
+};
+
+/**
+ * TAKRORIY QOIDALAR RO'YXATI OSTIDAGI TUGMALAR.
+ *
+ * ⚠️ TUGMA FAQAT QOIDA BORIDA: bo'sh ro'yxat ostida turgan
+ * "to'xtatish" tugmasi bosiladi-yu, hech narsa bo'lmasdi.
+ */
+export const adminSchedulesKeyboard = (hasAny: boolean): Keyboard => {
+  const keyboard = new Keyboard();
+
+  if (hasAny) keyboard.text(ADMIN_BUTTONS.SCHEDULE_TOGGLE).row();
+
+  return keyboard
+    .text(ADMIN_BUTTONS.BROADCAST)
+    .row()
+    .text(ADMIN_BUTTONS.EXIT)
+    .resized();
+};
+
+/**
+ * QOIDANI TARTIB RAQAMI BO'YICHA TANLASH.
+ *
+ * ⚠️ RAQAM, `cuid` EMAS: xodimdan 25 belgili id ni yozishni
+ * so'rash mumkin emas (`AdminDraft.scheduleIds` izohi).
+ */
+export const adminSchedulePickKeyboard = (count: number): Keyboard => {
+  const keyboard = new Keyboard();
+
+  for (let index = 1; index <= count; index += 1) {
+    keyboard.text(String(index));
+    if (index % 4 === 0) keyboard.row();
+  }
+
+  return keyboard.row().text(ADMIN_BUTTONS.BACK).text(ADMIN_BUTTONS.EXIT).resized();
+};
 
 /**
  * ⚠️ "IKKALASIGA" ALOHIDA QATORDA: u eng keng qamrovli tanlov va
