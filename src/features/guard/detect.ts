@@ -41,6 +41,8 @@ export interface ThreatVerdict {
   reason: string;
   url?: string;
   urlHost?: string;
+  /** True when borderline heuristic match should be confirmed by server AI */
+  needsAiReview?: boolean;
 }
 
 /**
@@ -89,6 +91,48 @@ const ALWAYS_ALLOWED_HOSTS: readonly string[] = [
   "tiktok.com", "vk.com", "ok.ru", "linkedin.com", "x.com", "twitter.com",
   "google.com", "apple.com", "microsoft.com",
 ];
+
+const TRUSTED_OFFICIAL_DOMAINS: readonly string[] = [
+  "gov.uz",
+  "lex.uz",
+  "soliq.uz",
+  "president.uz",
+  "advice.uz",
+  "e-murojaat.org",
+  "dtm.uz",
+  "stat.uz",
+  "edu.uz",
+  "uzedu.uz",
+  "ssv.uz",
+  "mehnat.uz",
+  "ihma.uz",
+  "hududgaz.uz",
+  "het.uz",
+  "uzsuv.uz",
+  "uza.uz",
+  "kun.uz",
+  "daryo.uz",
+  "gazeta.uz",
+  "xabar.uz",
+  "youtube.com",
+  "youtu.be",
+];
+
+const UZBEK_DOTTED_PHONE_RE =
+  /^(?:998\.)?(?:33|50|55|70|71|74|77|88|90|91|93|94|95|97|98|99)\.\d{3}\.\d{2}\.\d{2}$/;
+const SHORT_DOTTED_PHONE_RE = /^\d{2}\.\d{3}\.\d{2}\.\d{2}$/;
+
+export const looksLikeUzbekDottedPhone = (raw: string): boolean => {
+  const cleaned = raw.trim().replace(/^https?:\/\//i, "").split(/[/?#]/)[0] ?? "";
+  return UZBEK_DOTTED_PHONE_RE.test(cleaned) || SHORT_DOTTED_PHONE_RE.test(cleaned);
+};
+
+const isBareIpv4WithoutSchemeOrPath = (raw: string, host: string): boolean => {
+  const trimmed = raw.trim();
+  if (/^https?:\/\//i.test(trimmed)) return false;
+  const afterHost = trimmed.slice(host.length);
+  return !/^[:/]/.test(afterHost);
+};
 
 const URL_SHORTENERS = new Set([
   "bit.ly", "tinyurl.com", "goo.gl", "t.co", "ow.ly", "is.gd", "buff.ly",
@@ -312,7 +356,13 @@ export const inspectUrl = (
   }
 
   if (URL_SHORTENERS.has(host)) {
-    return { kind: "shortened_url", reason: "url_shortener", url, urlHost: host };
+    return {
+      kind: "shortened_url",
+      reason: "url_shortener",
+      url,
+      urlHost: host,
+      needsAiReview: true,
+    };
   }
 
   /**
@@ -325,6 +375,8 @@ export const inspectUrl = (
 
   // ⚠️ To'g'ridan-to'g'ri IP — deyarli har doim vaqtinchalik server.
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
+    if (looksLikeUzbekDottedPhone(url)) return null;
+    if (isBareIpv4WithoutSchemeOrPath(url, host)) return null;
     return { kind: "suspicious_url", reason: "raw_ip_host", url, urlHost: host };
   }
 
@@ -401,7 +453,6 @@ const SCAM_PHRASES: readonly string[] = [
   "qancha yordam mavjudligini",
   "ishtirok etish talablarini",
   "havolaga o'ting",
-  "quyidagi havola orqali",
   "linkni bosing",
   "havolani bosing",
   "ro'yxatdan o'ting va oling",
@@ -421,7 +472,6 @@ const SCAM_PHRASES: readonly string[] = [
   "ижтимоий ёрдам",
   "ёрдам дастури",
   "маълумотларингизни киритинг",
-  "насиб этди",
   "карта рақамингизни",
 ];
 
@@ -716,6 +766,62 @@ export interface MessageLinks {
   visible?: readonly string[];
 }
 
+const HARD_CREDENTIAL_MARKERS: readonly string[] = [
+  "karta raqam",
+  "kartangiz",
+  "karta malumot",
+  "plastik karta",
+  "sms kod",
+  "bir martalik kod",
+  "tasdiqlash kodi",
+  "pin kod",
+  "cvv",
+  "parolingiz",
+  "parolni kiriting",
+  "login parol",
+  "telegram premium",
+  "карта рақам",
+  "карта маълумот",
+  "смс код",
+  "бир марталик код",
+  "паролингиз",
+];
+
+const SHORTENER_BAIT_MARKERS: readonly string[] = [
+  "telegram premium",
+  "tekin",
+  "bepul",
+  "yutuq",
+  "sovrin",
+  "mukofot",
+  "pul",
+  "million",
+  "mln",
+  "subsidiya",
+  "yordam",
+  "karta",
+  "sms",
+  "ютуқ",
+  "соврин",
+  "мукофот",
+  "пул",
+  "субсидия",
+  "ёрдам",
+];
+
+export const hasHardCredentialMarkers = (text: string): boolean => {
+  const hay = normalizeText(text);
+  return HARD_CREDENTIAL_MARKERS.some((m) => hay.includes(normalizeText(m)));
+};
+
+export const hasShortenerScamBait = (text: string): boolean => {
+  const hay = normalizeText(text);
+  return (
+    findScamPhrase(text) !== null ||
+    SHORTENER_BAIT_MARKERS.some((m) => hay.includes(normalizeText(m)))
+  );
+};
+
 export const inspectText = (
   text: string,
   config: GuardRules,
@@ -770,7 +876,16 @@ export const inspectText = (
    */
   const untrusted = urls.find((url) => {
     const host = hostOf(url);
-    return host !== null && !hostMatches(host, config.allowedHosts);
+    if (!host) return false;
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
+      if (looksLikeUzbekDottedPhone(url) || isBareIpv4WithoutSchemeOrPath(url, host)) {
+        return false;
+      }
+    }
+    return (
+      !hostMatches(host, config.allowedHosts) &&
+      !hostMatches(host, TRUSTED_OFFICIAL_DOMAINS)
+    );
   });
 
   if (!untrusted) return null;
@@ -803,11 +918,29 @@ export const inspectText = (
         ? `scam_phrase_urgency:${phrase}`
         : `scam_phrase:${phrase}`;
 
+    const hardScam = hasHardCredentialMarkers(text);
     return {
       kind: "scam_text",
       reason,
       url: untrusted,
       urlHost: hostOf(untrusted) ?? undefined,
+      needsAiReview: !hardScam,
+    };
+  }
+
+  const untrustedHost = hostOf(untrusted);
+  if (
+    money &&
+    untrustedHost &&
+    !hostMatches(untrustedHost, SOCIAL_HOSTS) &&
+    IMPERSONATED_DOMAINS.some((d) => normalizeText(text).includes(d))
+  ) {
+    return {
+      kind: "scam_text",
+      reason: "impersonated_money_ai_review",
+      url: untrusted,
+      urlHost: untrustedHost,
+      needsAiReview: true,
     };
   }
 

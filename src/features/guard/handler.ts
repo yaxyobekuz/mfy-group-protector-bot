@@ -51,7 +51,7 @@
 
 import type { Composer } from "grammy";
 
-import { getGuardConfig, reportThreat, type GuardConfig } from "../../shared/api";
+import { getGuardConfig, reportThreat, verifyThreatMessage, type GuardConfig } from "../../shared/api";
 import type { BotContext } from "../../shared/context";
 import { feedHosts, refreshBlocklist } from "./blocklist";
 import { diagnoseDeleteFailure } from "./delete-failure";
@@ -259,6 +259,23 @@ export const registerGuard = (bot: Composer<BotContext>): void => {
     }
 
     // Toza xabar — kuzatuvga o'tadi.
+    if (verdict && verdict.needsAiReview) {
+      const aiRes = await verifyThreatMessage({
+        chatId: String(chat.id),
+        text: text.slice(0, 4096),
+        urls: entityUrls.length > 0 ? entityUrls : undefined,
+        matchedReason: verdict.reason,
+        urlHost: verdict.urlHost,
+      });
+      if (!aiRes.ok || !aiRes.data?.delete) {
+        return next();
+      }
+      verdict = {
+        ...verdict,
+        reason: ("ai_" + (aiRes.data.category || "scam") + ": " + aiRes.data.reason).slice(0, 128),
+      };
+    }
+
     if (!verdict) return next();
 
     // ── O'CHIRISH ───────────────────────────────────────────────

@@ -55,7 +55,7 @@ export interface ApiResult<T> {
  */
 async function request<T>(
   path: string,
-  options: { method?: string; body?: unknown } = {},
+  options: { method?: string; body?: unknown; timeoutMs?: number } = {},
 ): Promise<ApiResult<T>> {
   const url = `${config.apiUrl}${path}`;
 
@@ -70,7 +70,7 @@ async function request<T>(
         "X-Bot-Key": config.botApiKey,
       },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      signal: AbortSignal.timeout(config.apiTimeoutMs),
+      signal: AbortSignal.timeout(options.timeoutMs ?? config.apiTimeoutMs),
     });
 
     // 204 va bo'sh tanali javoblar.
@@ -223,6 +223,27 @@ export const reportThreat = (payload: ThreatPayload) =>
   request<{ id?: string; recorded?: boolean; skipped?: boolean }>(
     "/bot/security/events",
     { method: "POST", body: payload },
+  );
+
+export interface VerifyThreatPayload {
+  chatId?: string;
+  text: string;
+  urls?: string[];
+  matchedReason?: string;
+  urlHost?: string;
+}
+
+export interface VerifyThreatResult {
+  delete: boolean;
+  confidence: number;
+  category: string;
+  reason: string;
+}
+
+export const verifyThreatMessage = (payload: VerifyThreatPayload) =>
+  request<VerifyThreatResult>(
+    "/bot/security/verify-message",
+    { method: "POST", body: payload, timeoutMs: 6500 },
   );
 
 // ═══════════════════════════════════════════════════════════════════
