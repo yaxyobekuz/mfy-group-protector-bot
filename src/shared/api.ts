@@ -165,8 +165,10 @@ export const captureMessage = (payload: {
   messageId: string;
   senderTgId?: string;
   senderName?: string;
+  senderUsername?: string;
   text: string;
   replyToText?: string;
+  replyToMessageId?: string;
   sentAt?: number;
 }) => request<{ id?: string; queued?: boolean }>("/bot/groups/messages", {
   method: "POST",

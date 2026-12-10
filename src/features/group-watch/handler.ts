@@ -318,8 +318,10 @@ export const registerGroupWatch = (bot: Composer<BotContext>): void => {
       messageId: String(post.message_id),
       senderTgId: sender?.id ? String(sender.id) : undefined,
       senderName,
+      senderUsername: sender?.username || undefined,
       text: text.slice(0, MAX_TEXT),
       replyToText,
+      replyToMessageId: replyTo?.message_id ? String(replyTo.message_id) : undefined,
       // ⚠️ Telegram `date` — SONIYADA. Server uni
       // `new Date(sentAt * 1000)` bilan o'qiydi; millisekund deb
       // yuborilsa sana 1970-yilga tushib qolardi.
