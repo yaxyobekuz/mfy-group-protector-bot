@@ -35,11 +35,15 @@ import type { Context, SessionFlavor } from "grammy";
  * tashlab ketardi.
  */
 export type AppealStep =
+  | "fullname"
   | "phone"
+  | "area_confirm"
+  | "district"
+  | "mahalla"
   | "body"
   | "category"
-  | "media"
   | "location"
+  | "media"
   | "flags"
   | "review";
 
@@ -52,6 +56,14 @@ export type AppealStep =
  */
 export interface AppealDraft {
   step: AppealStep;
+  fullName?: string;
+  phone?: string;
+  districtId?: string;
+  districtName?: string;
+  mahallaId?: string;
+  mahallaName?: string;
+  mahallaPage?: number;
+  mahallaSearch?: string;
 
   body?: string;
 

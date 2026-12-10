@@ -124,6 +124,12 @@ registerProfile(privateChat);
 // 7. Murojaat oqimi — asosiy imkoniyat.
 registerAppeal(privateChat);
 
+privateChat.on("callback_query:data", async (ctx) => {
+  await ctx.answerCallbackQuery({
+    text: "Bu tugma eskirgan. Qaytadan boshlang.",
+  });
+});
+
 // 8. Tanilmagan xabar — oxirgi handler.
 //
 // ⚠️ OXIRIDA TURADI: yuqoridagilar `next()` chaqirganda bu yerga
@@ -219,7 +225,7 @@ const start = async (): Promise<void> => {
     // `allowed_updates` ro'yxatida YO'Q va so'ralmasa guruh
     // reyestrining ASOSIY manbasi ishlamay qolardi — guruhlar
     // faqat tasodifiy xabar orqali ro'yxatga tushardi.
-    allowed_updates: ["message", "my_chat_member"],
+    allowed_updates: ["message", "callback_query", "my_chat_member"],
     onStart: (info) => {
       console.log(`Bot ishga tushdi: @${info.username}`);
       console.log(`Server: ${config.apiUrl}`);

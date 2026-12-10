@@ -15,7 +15,7 @@
  * orada o'zgargan bo'lishi mumkin.
  */
 
-import { Keyboard } from "grammy";
+import { InlineKeyboard, Keyboard } from "grammy";
 
 import { ADMIN_BUTTONS, BUTTONS, WEEKDAYS } from "./texts";
 
@@ -95,10 +95,58 @@ export const locationKeyboard = (): Keyboard =>
   new Keyboard()
     .requestLocation("📍 Joylashuvni yuborish")
     .row()
-    .text(BUTTONS.SKIP)
-    .row()
     .text(BUTTONS.CANCEL)
     .resized();
+
+export const areaConfirmInline = (): InlineKeyboard =>
+  new InlineKeyboard()
+    .text("✅ Tasdiqlash", "ap:area:ok")
+    .text("✏️ O'zgartirish", "ap:area:edit");
+
+export const districtsInline = (
+  districts: { id: string; name: string }[],
+): InlineKeyboard => {
+  const kb = new InlineKeyboard();
+  for (let i = 0; i < districts.length; i += 2) {
+    const left = districts[i];
+    const right = districts[i + 1];
+    if (left) kb.text(left.name, `ap:d:${left.id}`);
+    if (right) kb.text(right.name, `ap:d:${right.id}`);
+    kb.row();
+  }
+  return kb;
+};
+
+export const mahallasInline = (
+  mahallas: { id: string; name: string }[],
+  page: number,
+  pageSize = 10,
+  hasSearch = false,
+): InlineKeyboard => {
+  const kb = new InlineKeyboard();
+  const totalPages = Math.max(1, Math.ceil(mahallas.length / pageSize));
+  const safePage = Math.min(Math.max(0, page), totalPages - 1);
+  const slice = mahallas.slice(safePage * pageSize, (safePage + 1) * pageSize);
+
+  for (let i = 0; i < slice.length; i += 2) {
+    const left = slice[i];
+    const right = slice[i + 1];
+    if (left) kb.text(left.name, `ap:m:${left.id}`);
+    if (right) kb.text(right.name, `ap:m:${right.id}`);
+    kb.row();
+  }
+
+  if (totalPages > 1) {
+    if (safePage > 0) kb.text("⬅️ Oldingi", `ap:mp:${safePage - 1}`);
+    kb.text(`${safePage + 1}/${totalPages}`, "ap:noop");
+    if (safePage < totalPages - 1) kb.text("Keyingi ➡️", `ap:mp:${safePage + 1}`);
+    kb.row();
+  }
+
+  kb.text("🔙 Tuman tanlash", "ap:area:edit");
+  if (hasSearch) kb.text("🔄 Hammasini ko'rsatish", "ap:mclear");
+  return kb;
+};
 
 /** Bayroqlar — bosilgani belgilanadi, qayta bosilsa olib tashlanadi. */
 export const flagsKeyboard = (selected: {

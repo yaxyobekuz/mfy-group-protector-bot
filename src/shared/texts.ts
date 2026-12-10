@@ -214,14 +214,68 @@ export const TEXTS = {
   // beradi va fuqarodan manzilni yozishni talab qilmaydi. Qo'lda
   // yozilgan manzil ham qabul qilinadi — hamma ham joylashuvini
   // ulashishni istamaydi.
+  ASK_FULLNAME: [
+    "👤 <b>Ism va familiyangizni kiriting</b>",
+    "",
+    "Masalan: <i>Alisher Valiyev</i>",
+    "",
+    "<i>Bu ma'lumot bir marta saqlanadi va keyingi murojaatlarda qayta so'ralmaydi.</i>",
+  ].join("\n"),
+
+  FULLNAME_INVALID: [
+    "⚠️ Iltimos, <b>ism va familiyangizni</b> kamida ikki so'z bilan to'liq yozing.",
+    "",
+    "Masalan: <i>Alisher Valiyev</i>",
+  ].join("\n"),
+
+  FULLNAME_SAVED: (first: string, last: string) =>
+    `✅ Saqlandi: <b>${escapeHtml(first)} ${escapeHtml(last)}</b>`,
+
+  AREA_CONFIRM: (district: string, mahalla: string) =>
+    [
+      `📍 <b>Hududingiz:</b> ${escapeHtml(district)}, ${escapeHtml(mahalla)}`,
+      "",
+      "Murojaat shu hudud bo'yicha yuborilsinmi?",
+    ].join("\n"),
+
+  AREA_SAVED: (district: string, mahalla: string) =>
+    `✅ Hudud: <b>${escapeHtml(district)}, ${escapeHtml(mahalla)}</b>`,
+
+  PICK_DISTRICT_INLINE: "🏙 <b>Tuman yoki shaharni tanlang:</b>",
+
+  PICK_MAHALLA_INLINE: (
+    district: string,
+    page: number,
+    totalPages: number,
+    search: string | null,
+  ) =>
+    [
+      `🏘 <b>${escapeHtml(district)}</b> — mahallani (MFY) tanlang (${page}/${totalPages}-sahifa)`,
+      search ? `🔎 Qidiruv: <b>${escapeHtml(search)}</b>` : null,
+      "",
+      "<i>Tez topish uchun mahalla nomidan bir necha harf yozib yuborishingiz ham mumkin.</i>",
+    ]
+      .filter((line) => line !== null)
+      .join("\n"),
+
+  MAHALLA_EMPTY_SEARCH: (district: string, search: string) =>
+    [
+      `🏘 <b>${escapeHtml(district)}</b> tumanida «${escapeHtml(search)}» bo'yicha mahalla topilmadi.`,
+      "",
+      "<i>Boshqa so'z yozing yoki «🔄 Hammasini ko'rsatish» tugmasini bosing.</i>",
+    ].join("\n"),
+
   ASK_LOCATION: [
-    "📍 <b>Muammo qayerda?</b>",
+    "📍 <b>Aniq manzilni (ko'cha, uy, mo'ljal) yozing yoki Telegram lokatsiyasini yuboring.</b>",
     "",
     "Pastdagi «📍 Joylashuvni yuborish» tugmasini bosing —",
     "yoki manzilni matn bilan yozing (masalan: «Navoiy ko'chasi, 12-uy»).",
     "",
-    "<i>Joy ko'rsatilmasa ham murojaat qabul qilinadi.</i>",
+    "<i>Manzil yoki joylashuv ko'rsatish majburiy.</i>",
   ].join("\n"),
+
+  ADDRESS_TOO_SHORT:
+    "Manzil juda qisqa. Kamida 3 ta belgi yozing (masalan: Navoiy ko'chasi, 12-uy) yoki pastdagi tugma orqali lokatsiya yuboring.",
 
   LOCATION_SAVED: "📍 Joylashuv qabul qilindi.",
   ADDRESS_SAVED: (address: string) => `📍 Manzil: <b>${address}</b>`,
@@ -247,6 +301,9 @@ export const TEXTS = {
   FLAG_OFF: (label: string) => `⬜️ Olib tashlandi: ${label}`,
 
   REVIEW: (data: {
+    fullName?: string | null;
+    phone?: string | null;
+    area?: string | null;
     category: string;
     body: string;
     photos: number;
@@ -258,7 +315,10 @@ export const TEXTS = {
     [
       "<b>Murojaatingizni tekshiring</b>",
       "",
-      `📂 Yo'nalish: <b>${data.category}</b>`,
+      data.fullName ? `👤 Fuqaro: <b>${escapeHtml(data.fullName)}</b>` : null,
+      data.phone ? `📞 Telefon: <b>${escapeHtml(data.phone)}</b>` : null,
+      data.area ? `🏘 Hudud: <b>${escapeHtml(data.area)}</b>` : null,
+      `📂 Yo'nalish: <b>${escapeHtml(data.category)}</b>`,
       data.org ? `🏛 Ijrochi: ${data.org}` : null,
       `⏱ Ko'rib chiqish muddati: ${data.slaHours} soat`,
       "",

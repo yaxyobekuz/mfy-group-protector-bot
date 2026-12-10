@@ -293,6 +293,7 @@ export interface CitizenProfile {
 
   /** ⚠️ Tayyor javob: "hozir, shu fuqarodan raqam so'rash kerakmi". */
   phoneNeeded: boolean;
+  fullNameNeeded?: boolean;
 }
 
 export const citizenStart = (identity: CitizenIdentity) =>
@@ -300,7 +301,7 @@ export const citizenStart = (identity: CitizenIdentity) =>
 
 export const updateCitizenProfile = (
   identity: CitizenIdentity,
-  profile: { phone?: string; districtId?: string; mahallaId?: string },
+  profile: { firstName?: string; lastName?: string; phone?: string; districtId?: string; mahallaId?: string },
 ) =>
   request<CitizenProfile>("/bot/citizens/profile", {
     method: "POST",
@@ -342,6 +343,20 @@ export interface Territory {
 }
 
 export const getTerritory = () => request<Territory>("/bot/citizens/territory");
+
+let territoryCache: { at: number; data: Territory } | null = null;
+const TERRITORY_TTL_MS = 5 * 60 * 1000;
+
+export const getTerritoryCached = async (): Promise<ApiResult<Territory>> => {
+  if (territoryCache && Date.now() - territoryCache.at < TERRITORY_TTL_MS) {
+    return { ok: true, data: territoryCache.data, status: 200 };
+  }
+  const res = await getTerritory();
+  if (res.ok && res.data) {
+    territoryCache = { at: Date.now(), data: res.data };
+  }
+  return res;
+};
 
 /**
  * AI YO'NALISH TAKLIFI.
