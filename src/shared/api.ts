@@ -682,3 +682,39 @@ export const getBlocklist = (since?: string) =>
   request<{ version: string; changed: boolean; hosts: string[] }>(
     `/bot/security/blocklist${since ? `?since=${encodeURIComponent(since)}` : ""}`,
   );
+
+export interface BotStaffProfile {
+  id: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  scopeKind: string;
+  districtName: string | null;
+  assignedCategories: Array<{
+    id: string;
+    name: string;
+    orgName: string | null;
+  }>;
+}
+
+export const botStaffMe = (telegramId: string) =>
+  request<{ linked: boolean; user?: BotStaffProfile }>(
+    `/bot/staff/me?telegramId=${encodeURIComponent(telegramId)}`,
+  );
+
+export const botStaffLogin = (payload: {
+  username: string;
+  password: string;
+  telegramId: string;
+}) =>
+  request<BotStaffProfile>("/bot/staff/login", {
+    method: "POST",
+    body: payload,
+  });
+
+export const botStaffLogout = (telegramId: string) =>
+  request<{ unlinked: boolean }>("/bot/staff/logout", {
+    method: "POST",
+    body: { telegramId },
+  });

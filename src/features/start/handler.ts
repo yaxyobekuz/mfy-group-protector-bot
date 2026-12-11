@@ -36,6 +36,7 @@ export const registerStart = (bot: Composer<BotContext>): void => {
     // va bu handler `registerAdmin` DAN OLDIN ro'yxatdan o'tadi
     // (`main.ts`), ya'ni u yerda tozalanmaydi.
     delete ctx.session.admin;
+    delete ctx.session.staffLogin;
 
     const result = await citizenStart(identityOf(ctx));
 
@@ -64,6 +65,7 @@ export const registerStart = (bot: Composer<BotContext>): void => {
     delete ctx.session.appeal;
     delete ctx.session.profile;
     delete ctx.session.admin;
+    delete ctx.session.staffLogin;
 
     await ctx.reply(TEXTS.HELP, { parse_mode: "HTML", reply_markup: mainMenu() });
   });

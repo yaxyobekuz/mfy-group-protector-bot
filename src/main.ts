@@ -31,6 +31,7 @@ import { initialSession, type BotContext, type SessionData } from "./shared/cont
 import { TEXTS } from "./shared/texts";
 import { mainMenu } from "./shared/keyboards";
 import { registerAdmin } from "./features/admin/handler";
+import { registerStaff } from "./features/staff/handler";
 import { registerGroupWatch } from "./features/group-watch/handler";
 import { registerGuard } from "./features/guard/handler";
 import { registerAppeal } from "./features/appeal/handler";
@@ -95,6 +96,7 @@ registerStart(privateChat);
 // nomi" deb tekshirib, tugma jim ishlamay qolardi
 // (`cancel/handler.ts` izohi).
 registerCancel(privateChat);
+registerStaff(privateChat);
 
 // 4.5. Admin paneli — XODIM uchun tarqatma oqimi.
 //
@@ -145,6 +147,7 @@ privateChat.on("message", async (ctx) => {
   delete ctx.session.appeal;
   delete ctx.session.profile;
   delete ctx.session.admin;
+  delete ctx.session.staffLogin;
 
   await ctx.reply(TEXTS.UNKNOWN, { reply_markup: mainMenu() });
 });

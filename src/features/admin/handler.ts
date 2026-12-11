@@ -88,6 +88,7 @@ export const registerAdmin = (bot: Composer<BotContext>): void => {
     // kerak.
     delete ctx.session.appeal;
     delete ctx.session.profile;
+    delete ctx.session.staffLogin;
 
     const me = await adminMe(String(ctx.from!.id));
 

@@ -225,6 +225,12 @@ export interface AdminDraft {
   startedAt: number;
 }
 
+export interface StaffLoginDraft {
+  step: "awaiting_username" | "awaiting_password";
+  username?: string;
+  startedAt: number;
+}
+
 export interface SessionData {
   /**
    * ⚠️ FAQAT BITTA OQIM: fuqaro bir vaqtda ikki murojaat yozmaydi.
@@ -233,6 +239,7 @@ export interface SessionData {
   appeal?: AppealDraft;
   profile?: ProfileDraft;
   admin?: AdminDraft;
+  staffLogin?: StaffLoginDraft;
 
   /**
    * MEDIA GURUHI (albom) BELGISI.
