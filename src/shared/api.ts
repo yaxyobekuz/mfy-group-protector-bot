@@ -412,7 +412,7 @@ export const analyzeBody = (identity: CitizenIdentity, body: string) =>
 export const uploadFile = (identity: CitizenIdentity, fileId: string) =>
   request<{ token: string; kind: string; url: string; size: number }>(
     "/bot/citizens/uploads",
-    { method: "POST", body: { ...identity, fileId } },
+    { method: "POST", body: { ...identity, fileId }, timeoutMs: 90_000 },
   );
 
 export interface AppealPayload {
