@@ -681,7 +681,7 @@ export const adminScheduleActive = (
 export const getBlocklist = (since?: string) =>
   request<{ version: string; changed: boolean; hosts: string[] }>(
     `/bot/security/blocklist${since ? `?since=${encodeURIComponent(since)}` : ""}`,
-  );
+   { timeoutMs: 30_000 });
 
 export interface BotStaffProfile {
   id: string;
