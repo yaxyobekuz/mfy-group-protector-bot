@@ -93,6 +93,58 @@ const readCache = (chatId: string): boolean | null => {
  */
 const MEMBER_COUNT_TTL_MS = 6 * 60 * 60 * 1000;
 const memberCountAt = new Map<string, number>();
+const BOT_RIGHTS_TTL_MS = 6 * 60 * 60 * 1000;
+const botRightsAt = new Map<string, number>();
+
+interface BotRightsPatch {
+  status?: string;
+  canPostMessages?: boolean;
+  canInviteUsers?: boolean;
+  canDeleteMessages?: boolean;
+  canPinMessages?: boolean;
+}
+
+const readBotRights = async (
+  ctx: BotContext,
+  chatId: string,
+): Promise<BotRightsPatch> => {
+  const last = botRightsAt.get(chatId);
+  if (last && Date.now() - last < BOT_RIGHTS_TTL_MS) return {};
+  botRightsAt.set(chatId, Date.now());
+  try {
+    const me = await ctx.api.getChatMember(chatId, ctx.me.id);
+    if (me.status === "administrator") {
+      return {
+        status: me.status,
+        canPostMessages: Boolean(me.can_post_messages),
+        canInviteUsers: Boolean(me.can_invite_users),
+        canDeleteMessages: Boolean(me.can_delete_messages),
+        canPinMessages: Boolean(me.can_pin_messages),
+      };
+    }
+    if (me.status === "creator") {
+      return {
+        status: me.status,
+        canPostMessages: true,
+        canInviteUsers: true,
+        canDeleteMessages: true,
+        canPinMessages: true,
+      };
+    }
+    return {
+      status: me.status,
+      canPostMessages: false,
+      canInviteUsers: false,
+      canDeleteMessages: false,
+      canPinMessages: false,
+    };
+  } catch (error) {
+    console.error(
+      `[group-watch] ${chatId} bot huquqlari o'qilmadi: ${(error as Error).message}`,
+    );
+    return {};
+  }
+};
 
 /**
  * A'zolar sonini QAYTARADI yoki `undefined` — muddati to'lmagan
@@ -196,6 +248,8 @@ export const registerGroupWatch = (bot: Composer<BotContext>): void => {
       // kerak — aks holda "himoya yoqilgan" deb o'ylab yurilardi.
       canDeleteMessages:
         member.status === "administrator" ? Boolean(member.can_delete_messages) : false,
+      canPinMessages:
+        member.status === "administrator" ? Boolean(member.can_pin_messages) : false,
       memberCount: await memberCountOf(ctx, chat.id, member.status),
       addedByTgId: ctx.myChatMember.from?.id
         ? String(ctx.myChatMember.from.id)
@@ -212,6 +266,7 @@ export const registerGroupWatch = (bot: Composer<BotContext>): void => {
     // ishlashda davom etmasligi kerak.
     forgetDeleteRight(chatId);
     memberCountAt.delete(chatId);
+    botRightsAt.delete(chatId);
 
     if (!result.ok) {
       console.error(`[group-watch] ${chatId} reyestrga yozilmadi: ${result.error}`);
@@ -280,6 +335,7 @@ export const registerGroupWatch = (bot: Composer<BotContext>): void => {
         // o'qiladi (`readMemberCount`) va server `undefined` ni
         // "o'zgarmadi" deb tushunadi.
         memberCount: await readMemberCount(ctx, chatId),
+        ...(await readBotRights(ctx, chatId)),
       });
 
       if (!touched.ok) {

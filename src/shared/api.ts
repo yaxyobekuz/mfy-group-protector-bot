@@ -124,6 +124,7 @@ export interface MembershipPayload {
    * orqali ko'rsatadi.
    */
   canDeleteMessages?: boolean;
+  canPinMessages?: boolean;
   /** Guruh a'zolari soni — panelda "obunachilar" sanog'i uchun. */
   memberCount?: number;
   addedByTgId?: string;
@@ -154,6 +155,11 @@ export const touchGroup = (payload: {
    * Handler uni bir necha soatda bir marta qo'shadi.
    */
   memberCount?: number;
+  status?: string;
+  canPostMessages?: boolean;
+  canInviteUsers?: boolean;
+  canDeleteMessages?: boolean;
+  canPinMessages?: boolean;
 }) =>
   request<{ chatId: string; isOfficial?: boolean; skipped?: boolean }>(
     "/bot/groups/touch",
