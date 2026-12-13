@@ -49,7 +49,7 @@
 import type { Composer } from "grammy";
 
 import { captureMessage, recordMembership, touchGroup } from "../../shared/api";
-import { forgetDeleteRight } from "../guard/delete-failure";
+import { forgetDeleteRight, setCachedDeleteRight } from "../guard/delete-failure";
 import { WATCHED_CHAT_TYPES } from "../../shared/chat-type";
 import type { BotContext } from "../../shared/context";
 
@@ -95,6 +95,41 @@ const MEMBER_COUNT_TTL_MS = 6 * 60 * 60 * 1000;
 const memberCountAt = new Map<string, number>();
 const BOT_RIGHTS_TTL_MS = 6 * 60 * 60 * 1000;
 const botRightsAt = new Map<string, number>();
+const KICKED_BACKOFF_MS = 24 * 60 * 60 * 1000;
+const kickedUntil = new Map<string, number>();
+
+const isKickedError = (error: unknown): boolean => {
+  const msg = (error as Error)?.message ?? String(error ?? "");
+  return /403|bot was kicked|chat not found|not a member|forbidden/i.test(msg);
+};
+
+const isInKickedBackoff = (chatId: string): boolean => {
+  const until = kickedUntil.get(chatId);
+  if (!until) return false;
+  if (Date.now() < until) return true;
+  kickedUntil.delete(chatId);
+  return false;
+};
+
+const markGroupKicked = (
+  chatId: string,
+  meta?: { type?: string; title?: string; username?: string },
+): void => {
+  kickedUntil.set(chatId, Date.now() + KICKED_BACKOFF_MS);
+  officialCache.delete(chatId);
+  setCachedDeleteRight(chatId, "not_member");
+  void recordMembership({
+    chatId,
+    type: meta?.type ?? "supergroup",
+    title: meta?.title,
+    username: meta?.username,
+    status: "kicked",
+    canPostMessages: false,
+    canInviteUsers: false,
+    canDeleteMessages: false,
+    canPinMessages: false,
+  }).catch(() => {});
+};
 
 interface BotRightsPatch {
   status?: string;
@@ -107,22 +142,27 @@ interface BotRightsPatch {
 const readBotRights = async (
   ctx: BotContext,
   chatId: string,
+  meta?: { type?: string; title?: string; username?: string },
 ): Promise<BotRightsPatch> => {
+  if (isInKickedBackoff(chatId)) return {};
   const last = botRightsAt.get(chatId);
   if (last && Date.now() - last < BOT_RIGHTS_TTL_MS) return {};
   botRightsAt.set(chatId, Date.now());
   try {
     const me = await ctx.api.getChatMember(chatId, ctx.me.id);
     if (me.status === "administrator") {
+      const canDel = Boolean(me.can_delete_messages);
+      setCachedDeleteRight(chatId, canDel ? "ok" : "no_delete_right");
       return {
         status: me.status,
         canPostMessages: Boolean(me.can_post_messages),
         canInviteUsers: Boolean(me.can_invite_users),
-        canDeleteMessages: Boolean(me.can_delete_messages),
+        canDeleteMessages: canDel,
         canPinMessages: Boolean(me.can_pin_messages),
       };
     }
     if (me.status === "creator") {
+      setCachedDeleteRight(chatId, "ok");
       return {
         status: me.status,
         canPostMessages: true,
@@ -130,6 +170,11 @@ const readBotRights = async (
         canDeleteMessages: true,
         canPinMessages: true,
       };
+    }
+    if (me.status === "kicked" || me.status === "left") {
+      markGroupKicked(chatId, meta);
+    } else {
+      setCachedDeleteRight(chatId, "not_admin");
     }
     return {
       status: me.status,
@@ -139,6 +184,16 @@ const readBotRights = async (
       canPinMessages: false,
     };
   } catch (error) {
+    if (isKickedError(error)) {
+      markGroupKicked(chatId, meta);
+      return {
+        status: "kicked",
+        canPostMessages: false,
+        canInviteUsers: false,
+        canDeleteMessages: false,
+        canPinMessages: false,
+      };
+    }
     console.error(
       `[group-watch] ${chatId} bot huquqlari o'qilmadi: ${(error as Error).message}`,
     );
@@ -156,18 +211,21 @@ const readBotRights = async (
 const readMemberCount = async (
   ctx: BotContext,
   chatId: string,
+  meta?: { type?: string; title?: string; username?: string },
 ): Promise<number | undefined> => {
+  if (isInKickedBackoff(chatId)) return undefined;
   const last = memberCountAt.get(chatId);
   if (last && Date.now() - last < MEMBER_COUNT_TTL_MS) return undefined;
 
-  // ⚠️ BELGI OLDIN QO'YILADI: so'rov xato bersa ham keyingi xabarda
-  // darhol qayta urinilmaydi (xato takrorlanib, chegarani yeb
-  // qo'yardi).
   memberCountAt.set(chatId, Date.now());
 
   try {
     return await ctx.api.getChatMemberCount(chatId);
   } catch (error) {
+    if (isKickedError(error)) {
+      markGroupKicked(chatId, meta);
+      return undefined;
+    }
     console.error(
       `[group-watch] ${chatId} a'zolar soni o'qilmadi: ${(error as Error).message}`,
     );
@@ -197,6 +255,10 @@ const memberCountOf = async (
   try {
     return await ctx.api.getChatMemberCount(chatId);
   } catch (error) {
+    if (isKickedError(error)) {
+      markGroupKicked(String(chatId));
+      return undefined;
+    }
     console.error(
       `[group-watch] ${chatId} a'zolar soni o'qilmadi: ${(error as Error).message}`,
     );
@@ -265,6 +327,22 @@ export const registerGroupWatch = (bot: Composer<BotContext>): void => {
     // berilgan bo'lsa, qalqon eski "huquq yo'q" xulosasi bilan
     // ishlashda davom etmasligi kerak.
     forgetDeleteRight(chatId);
+    if (member.status === "kicked" || member.status === "left") {
+      kickedUntil.set(chatId, Date.now() + KICKED_BACKOFF_MS);
+      setCachedDeleteRight(chatId, "not_member");
+    } else {
+      kickedUntil.delete(chatId);
+      setCachedDeleteRight(
+        chatId,
+        member.status === "creator"
+          ? "ok"
+          : member.status === "administrator"
+            ? member.can_delete_messages
+              ? "ok"
+              : "no_delete_right"
+            : "not_admin",
+      );
+    }
     memberCountAt.delete(chatId);
     botRightsAt.delete(chatId);
 
@@ -334,8 +412,16 @@ export const registerGroupWatch = (bot: Composer<BotContext>): void => {
         // ⚠️ `undefined` BO'LISHI ODATIY: son 6 soatda bir marta
         // o'qiladi (`readMemberCount`) va server `undefined` ni
         // "o'zgarmadi" deb tushunadi.
-        memberCount: await readMemberCount(ctx, chatId),
-        ...(await readBotRights(ctx, chatId)),
+        memberCount: await readMemberCount(ctx, chatId, {
+          type: chat.type,
+          title: "title" in chat ? chat.title : undefined,
+          username: "username" in chat ? chat.username : undefined,
+        }),
+        ...(await readBotRights(ctx, chatId, {
+          type: chat.type,
+          title: "title" in chat ? chat.title : undefined,
+          username: "username" in chat ? chat.username : undefined,
+        })),
       });
 
       if (!touched.ok) {

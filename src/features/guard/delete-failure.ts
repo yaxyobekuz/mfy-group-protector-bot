@@ -61,7 +61,7 @@ type DeleteRight =
  * payt qaytariladi va ma'muriyat "huquq berdim, lekin panel hali ham
  * ogohlantiryapti" deb hayron bo'lmasligi kerak.
  */
-const RIGHT_CACHE_TTL_MS = 5 * 60 * 1000;
+const RIGHT_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const rightCache = new Map<string, { right: DeleteRight; at: number }>();
 
 const readDeleteRight = async (
@@ -103,6 +103,39 @@ const readDeleteRight = async (
 /** Huquq o'zgardi — keshni tashlaydi (`my_chat_member` dan). */
 export const forgetDeleteRight = (chatId: string): void => {
   rightCache.delete(chatId);
+};
+
+export const setCachedDeleteRight = (
+  chatId: string,
+  right: boolean | DeleteRight,
+): void => {
+  const mapped: DeleteRight =
+    typeof right === "boolean" ? (right ? "ok" : "no_delete_right") : right;
+  rightCache.set(chatId, { right: mapped, at: Date.now() });
+};
+
+export const getKnownDeleteFailure = (chatId: string): DeleteFailure | null => {
+  const entry = rightCache.get(chatId);
+  if (!entry || Date.now() - entry.at >= RIGHT_CACHE_TTL_MS) return null;
+  if (entry.right === "not_member") {
+    return {
+      message: "Bot guruhdan chiqarilgan — xabarlarni o'chira olmaydi. Qalqon ishlashi uchun botni guruhga qaytaring.",
+      canDelete: false,
+    };
+  }
+  if (entry.right === "not_admin") {
+    return {
+      message: "Bot guruhda admin emas — xabarlarni o'chira olmaydi.",
+      canDelete: false,
+    };
+  }
+  if (entry.right === "no_delete_right") {
+    return {
+      message: "Botda xabarlarni o'chirish huquqi yo'q — admin huquqlarida yoqing.",
+      canDelete: false,
+    };
+  }
+  return null;
 };
 
 /**

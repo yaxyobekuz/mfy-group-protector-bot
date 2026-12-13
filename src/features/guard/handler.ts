@@ -54,7 +54,11 @@ import type { Composer } from "grammy";
 import { getGuardConfig, reportThreat, verifyThreatMessage, type GuardConfig } from "../../shared/api";
 import type { BotContext } from "../../shared/context";
 import { feedHosts, refreshBlocklist } from "./blocklist";
-import { diagnoseDeleteFailure } from "./delete-failure";
+import {
+  diagnoseDeleteFailure,
+  getKnownDeleteFailure,
+  setCachedDeleteRight,
+} from "./delete-failure";
 import { inspectFile, inspectText, inspectUrl, type ThreatVerdict } from "./detect";
 import { guardApplies, WATCHED_CHAT_TYPES } from "../../shared/chat-type";
 
@@ -288,34 +292,31 @@ export const registerGuard = (bot: Composer<BotContext>): void => {
     /** Botda o'chirish huquqi bormi — panel shu bo'yicha ogohlantiradi. */
     let botCanDelete: boolean | undefined;
 
-    try {
-      await ctx.api.deleteMessage(chat.id, message.message_id);
-
-      // ⚠️ MUVAFFAQIYAT HAM DALIL: huquq bor ekan va panel eski
-      // ogohlantirishni o'chirishi kerak.
-      botCanDelete = true;
-    } catch (error) {
-      /**
-       * ⚠️ XATO YUTILMAYDI, QAYD ETILADI: bot admin bo'lmasa
-       * Telegram o'chirishga ruxsat bermaydi va bu holat
-       * PANELDA ko'rinishi kerak — aks holda ma'muriyat "himoya
-       * ishlayapti" deb o'ylab, zararli fayl guruhda qolib
-       * ketardi.
-       *
-       * ⚠️ XOM MATN YETARLI EMAS. Telegram "message can't be
-       * deleted" deb yozadi va bu SABABNI aytmaydi — panelda
-       * aynan shu satr turardi. Endi bot huquqini o'qib, nima
-       * qilish kerakligini yozadi (`delete-failure.ts`).
-       */
+    const knownNoDelete = getKnownDeleteFailure(chatId);
+    if (knownNoDelete) {
       action = "delete_failed";
+      errorMessage = knownNoDelete.message;
+      botCanDelete = false;
+    } else {
+      try {
+        await ctx.api.deleteMessage(chat.id, message.message_id);
 
-      const failure = await diagnoseDeleteFailure(ctx, chat.id, error);
-      errorMessage = failure.message;
-      botCanDelete = failure.canDelete;
+        botCanDelete = true;
+        setCachedDeleteRight(chatId, true);
+      } catch (error) {
+        action = "delete_failed";
 
-      console.error(
-        `[guard] ${chatId} o'chirilmadi: ${(error as Error).message} → ${errorMessage}`,
-      );
+        const failure = await diagnoseDeleteFailure(ctx, chat.id, error);
+        errorMessage = failure.message;
+        botCanDelete = failure.canDelete;
+        if (failure.canDelete === false) {
+          setCachedDeleteRight(chatId, false);
+        }
+
+        console.error(
+          `[guard] ${chatId} o'chirilmadi: ${(error as Error).message} → ${errorMessage}`,
+        );
+      }
     }
 
     const sender = ctx.from;

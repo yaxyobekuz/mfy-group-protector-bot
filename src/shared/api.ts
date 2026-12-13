@@ -399,7 +399,7 @@ export interface AiSuggestion {
 export const analyzeBody = (identity: CitizenIdentity, body: string) =>
   request<{ suggestion: AiSuggestion | null; token: string | null }>(
     "/bot/citizens/appeals/analyze",
-    { method: "POST", body: { ...identity, analyze: { body } } },
+    { method: "POST", body: { ...identity, analyze: { body } }, timeoutMs: 45_000 },
   );
 
 /**
