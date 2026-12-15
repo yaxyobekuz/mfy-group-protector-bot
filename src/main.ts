@@ -26,6 +26,7 @@
 
 import { Bot, Composer, GrammyError, HttpError, session } from "grammy";
 
+import { registerCommentReplies } from "./features/comment-replies/handler";
 import { config } from "./config/env";
 import { initialSession, type BotContext, type SessionData } from "./shared/context";
 import { TEXTS } from "./shared/texts";
@@ -65,6 +66,8 @@ bot.use(
 // ⚠️ KUZATUVDAN OLDIN: aks holda zararli matn navbatga tushib,
 // AI tahlilidan o'tib, panelda signal bo'lib paydo bo'lardi.
 registerGuard(bot);
+
+registerCommentReplies(bot);
 
 // 2. Guruh kuzatuvi — guruh xabarlari BU YERDA tugaydi.
 registerGroupWatch(bot);

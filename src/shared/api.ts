@@ -724,3 +724,6 @@ export const botStaffLogout = (telegramId: string) =>
     method: "POST",
     body: { telegramId },
   });
+
+export const sendThreadEvent=(action:"open-thread"|"receive",body:Record<string,string>) =>
+  request<{matched:boolean}>("/issues/comments/"+action,{method:"POST",body,timeoutMs:45000});
