@@ -59,7 +59,7 @@ import {
   getKnownDeleteFailure,
   setCachedDeleteRight,
 } from "./delete-failure";
-import { inspectFile, inspectText, inspectUrl, type ThreatVerdict } from "./detect";
+import { blockedInstaller, inspectFile, inspectText, inspectUrl, type ThreatVerdict } from "./detect";
 import { guardApplies, WATCHED_CHAT_TYPES } from "../../shared/chat-type";
 
 /**
@@ -115,6 +115,37 @@ export const registerGuard = (bot: Composer<BotContext>): void => {
 
     // ⚠️ BOT XABARI TEKSHIRILMAYDI: o'z xabarini yoki boshqa
     // rasmiy botning hisobotini o'chirish mumkin emas.
+    const doc = ctx.message.document;
+    const blocked = doc && blockedInstaller({fileName:doc.file_name, mime:doc.mime_type});
+    if (blocked && doc) {
+      // Never wait for the configuration cache or AI before removing installers.
+      const sender = ctx.from;
+      const deleted = await ctx.api.deleteMessage(chat.id, ctx.message.message_id).catch(() => false);
+      let mute = "unavailable";
+      if (sender && !sender.is_bot && !ctx.message.sender_chat && chat.type === "supergroup") {
+        try {
+          const member = await ctx.api.getChatMember(chat.id, sender.id);
+          const until = Math.floor(Date.now() / 1000) + 10 * 3600;
+          if (member.status === "restricted" && !member.can_send_messages &&
+              (member.until_date === 0 || member.until_date >= until)) {
+            mute = "already_restricted";
+          } else if (member.status === "member" || member.status === "restricted") {
+            await ctx.api.restrictChatMember(chat.id, sender.id, { can_send_messages: false }, {until_date:until});
+            mute = "10h";
+          } else mute = "exempt";
+        } catch { mute = "failed"; }
+      }
+      const logged = await reportThreat({
+        chatId, messageId:String(ctx.message.message_id), kind:"apk_file",
+        action:deleted ? "deleted" : "delete_failed", senderTgId:sender ? String(sender.id) : undefined,
+        senderUsername:sender?.username, senderName:sender?.first_name,
+        fileName:doc.file_name, fileMime:doc.mime_type, fileUniqueId:doc.file_unique_id, fileSize:doc.file_size,
+        reason:"installer_extension:" + blocked + "; mute=" + mute, sentAt:ctx.message.date,
+        errorMessage: !deleted ? "Faylni o‘chirib bo‘lmadi" : mute === "failed" ? "10 soatlik cheklov qo‘yilmadi" : undefined,
+      });
+      if (!logged.ok || !deleted || mute === "failed") console.error("[guard] installer",chatId,{deleted,mute,logged:logged.ok});
+      return;
+    }
     if (ctx.from?.is_bot) return next();
 
     // ── SOZLAMA ─────────────────────────────────────────────────
