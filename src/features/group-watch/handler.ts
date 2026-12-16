@@ -444,6 +444,22 @@ export const registerGroupWatch = (bot: Composer<BotContext>): void => {
     // qo'lida va aynan shu KUZATUVGA ROZILIK ma'nosini bildiradi.
     if (!isOfficial || !text) return;
 
+    // ⚠️ KANAL POSTINI UZATISH (FORWARD) — E'LON / YANGILIK:
+    // Telegram kanaldan guruhga uzatilgan postlar (yangilik kanallari,
+    // profilaktik plakatlar, reklama va virusli ogohlantirishlar)
+    // mahalla fuqarosining murojaati emas — navbatga yozilmaydi.
+    const forwardOrigin = "forward_origin" in post ? post.forward_origin : undefined;
+    const legacyForwardChat =
+      "forward_from_chat" in post
+        ? (post as { forward_from_chat?: { type?: string } }).forward_from_chat
+        : undefined;
+    const isChannelForward = Boolean(
+      ("is_automatic_forward" in post && post.is_automatic_forward) ||
+        forwardOrigin?.type === "channel" ||
+        legacyForwardChat?.type === "channel",
+    );
+    if (isChannelForward) return;
+
     const replyTo = post.reply_to_message;
     const replyToText = replyTo
       ? (replyTo.text ?? replyTo.caption ?? "").trim().slice(0, MAX_TEXT) || undefined
